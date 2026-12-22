@@ -15,7 +15,7 @@ CI syntax-checks every inline script and runs the app tests; run the same locall
 
 ```sh
 awk '/<script>/{f=1;next}/<\/script>/{f=0}f' app.html > /tmp/x.js && node --check /tmp/x.js
-node --check backend/index.mjs
+node --check backend/index.mjs && node --check backend/mcp.mjs
 node tests/app.test.mjs
 ```
 

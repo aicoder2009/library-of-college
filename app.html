@@ -121,8 +121,8 @@
   .search{width:100%;font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var(--line);
     border-radius:8px;background:var(--panel);color:var(--ink)}
   .search:focus{outline:2px solid var(--muted);outline-offset:-1px}
-  .tools{display:flex;gap:2px;align-items:center}
-  .tools .ghost{padding:4px 9px;font-size:13px}
+  .tools{display:flex;gap:0;align-items:center}
+  .tools .ghost{padding:4px 5px;font-size:13px;white-space:nowrap}
   #signout{color:var(--faint)}
   #signout:hover{color:var(--ink)}
   .expmenu{display:flex;flex-direction:column;gap:1px;margin-top:-6px}
@@ -414,6 +414,26 @@
   .dumplast button{border:none;background:none;padding:0;font:inherit;font-size:12.5px;
     color:var(--ink);text-decoration:underline;cursor:pointer}
 
+  /* ---- bring-your-own-agent modal ---- */
+  #agent{align-items:flex-start;justify-content:center;padding:14vh 18px 18px}
+  .agentbox{max-width:560px;padding:22px 24px 18px}
+  .agenth{font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:-.01em;margin:0 0 6px}
+  .agentp{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 4px}
+  .agentrow{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);
+    padding-top:11px;margin-top:11px;min-width:0}
+  .agentgo{flex:none;background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:8px;
+    padding:6px 14px;font-size:14px;font-weight:600;text-decoration:none}
+  .agentgo:hover{opacity:.88}
+  .agentlab{flex:none;width:104px;font-size:12.5px;color:var(--muted)}
+  .agentcode{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+  .agentrow .ghost{flex:none;font-size:13px;padding:4px 9px}
+  .agenttry{margin:12px 0 0}
+  @media (max-width:560px){
+    .agentrow{flex-wrap:wrap}
+    .agentlab{width:100%}
+  }
+
   /* ---- match-a-prompt modal ---- */
   #matchModal{align-items:flex-start;justify-content:center;padding:14vh 18px 18px}
   .matchbox{max-width:640px;max-height:80vh;overflow-y:auto}
@@ -542,6 +562,7 @@
       <div class="tools">
         <button class="ghost" id="export" title="Back up, download, or print your library" aria-expanded="false">Export</button>
         <button class="ghost" id="importBtn" title="Add entries and prompts back in from a backup file">Import</button>
+        <button class="ghost" id="agentBtn" title="Connect Claude or another AI agent to your library">Agents</button>
         <span class="spacer"></span>
         <button class="ghost" id="signout">Sign out</button>
         <input type="file" id="importFile" accept="application/json" hidden>
@@ -623,6 +644,28 @@
     <button class="primary" id="matchGo">Find evidence</button>
   </div>
   <div id="matchList"></div>
+</div></div>
+
+<div class="scrim" id="agent"><div class="dumpbox agentbox" role="dialog" aria-modal="true" aria-labelledby="agentH">
+  <h2 class="agenth" id="agentH">Bring your own agent</h2>
+  <p class="agentp">Connect Claude, or any agent that speaks MCP, to this library. It can read your
+    stories, pick them for an essay, file new ones, and interview you to fill out thin notes.
+    It can’t delete anything or rewrite what you’ve written.</p>
+  <div class="agentrow">
+    <a class="agentgo" id="agentClaude" target="_blank" rel="noopener">Add to Claude</a>
+    <span class="hint">Opens Claude with the connector filled in. Confirm it there, then sign in here.</span>
+  </div>
+  <div class="agentrow">
+    <span class="agentlab">Any other agent</span>
+    <code class="agentcode" id="agentUrl"></code>
+    <button class="ghost" id="agentCopyUrl">Copy</button>
+  </div>
+  <div class="agentrow">
+    <span class="agentlab">Claude Code</span>
+    <code class="agentcode" id="agentCmd"></code>
+    <button class="ghost" id="agentCopyCmd">Copy</button>
+  </div>
+  <p class="hint agenttry">Then try “Interview me about my thin notes” or “Which of my stories fit this prompt?”</p>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -1137,7 +1180,7 @@ function mergeStates(local, server){
   const stamp = x => x.updatedAt || x.createdAt || 0;
   const union = (mine, theirs) => {
     const m = new Map(theirs.map(x => [x.id, x]));
-    mine.forEach(x => { const o = m.get(x.id); if(!o || stamp(x) >= stamp(o)) m.set(x.id, x); });
+    mine.forEach(x => { const o = m.get(x.id); if(!o || stamp(x) >= stamp(o)) m.set(x.id, o ? keepAdds(x, o) : x); });
     return [...m.values()].filter(x => !(deleted[x.id] >= stamp(x)));
   };
   const entries = union(local.entries, server.entries).sort((a, b) => b.createdAt - a.createdAt);
@@ -1155,6 +1198,16 @@ function mergeStates(local, server){
   return prune({ ...server, ...local, entries, prompts, deleted,
     trash: [...trash.values()].sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0)),
     rev: server.rev, backupRev: Math.max(local.backupRev, server.backupRev) });
+}
+// An agent appends to a story on the server (backend/mcp.mjs) and lists its
+// last few appends in `adds`. If this copy was edited without having seen one,
+// newest-wins would drop that text, so it's put back under the local edit.
+function keepAdds(mine, theirs){
+  const seen = Math.max(0, ...(mine.adds || []).map(a => +a.at || 0));
+  const fresh = (theirs.adds || []).filter(a => a && a.at > seen && typeof a.text === "string");
+  if(!fresh.length) return mine;
+  return { ...mine, adds: theirs.adds, body: fresh.reduce((b, a) =>
+    (b ? b.trimEnd() + "\n\n" : "") + a.text, mine.body || "") };
 }
 // Keep the synced copy small (the server caps it at 350KB): trash by age,
 // count and size; tombstones by age.
@@ -1823,6 +1876,7 @@ document.addEventListener("keydown", e => {
   if(e.key === "Escape"){
     if(palOpen()) return closePalette();
     if(matchOpen()) return closeMatch();
+    if(agentOpen()) return closeAgent();
     if(dumpOpen()) return closeDump();
     if(composerOpen()) return closeComposer();
     if(page === "essays" && addingPrompt){ addingPrompt = false; return render(); }
@@ -1837,7 +1891,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ if(composerOpen()) saveEntry(); return; }
-  if(e.target.closest?.("input,textarea")) return;
+  if(e.target.closest?.("input,textarea") || agentOpen()) return; // no shortcuts behind the dialog
   if(e.key === "/"){ e.preventDefault(); $("search").focus(); }
   else if(e.key === "n" || e.key === "N"){ e.preventDefault(); openComposer(); }
   else if(e.key === "d" || e.key === "D"){ e.preventDefault(); openDump(); }
@@ -2496,6 +2550,28 @@ $("export").onclick = () => {
   m.hidden = !m.hidden;
   $("export").setAttribute("aria-expanded", !m.hidden);
 };
+// ---- bring your own agent: the library as an MCP server ----
+// <this origin>/mcp is a remote MCP server (backend/mcp.mjs) that any agent can
+// sign in to as this account. Claude takes a link that opens its add-connector
+// dialog with the name and URL filled in; everything else takes the URL.
+const agentOpen = () => $("agent").classList.contains("on");
+let agentFrom = null;
+function openAgent(){
+  const url = location.origin + "/mcp";
+  $("agentUrl").textContent = url;
+  $("agentCmd").textContent = "claude mcp add --transport http liboc " + url;
+  $("agentClaude").href = "https://claude.ai/customize/connectors?modal=add-custom-connector"
+    + "&connectorName=" + encodeURIComponent("Library of College") + "&connectorUrl=" + encodeURIComponent(url);
+  agentFrom = document.activeElement;
+  $("agent").classList.add("on"); $("agentClaude").focus();
+}
+// Closing it is often the moment after an agent was connected: fetch its edits.
+function closeAgent(){ $("agent").classList.remove("on"); agentFrom?.focus?.(); if(!dirty && !isLocked()) pull(); }
+$("agentBtn").onclick = openAgent;
+$("agent").onclick = e => { if(e.target === $("agent")) closeAgent(); };
+$("agentCopyUrl").onclick = e => copyFlip($("agentUrl").textContent, e.currentTarget);
+$("agentCopyCmd").onclick = e => copyFlip($("agentCmd").textContent, e.currentTarget);
+
 function download(text, name, type){
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));

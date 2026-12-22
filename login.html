@@ -77,6 +77,24 @@ const CLERK_PK = CLERK_LIVE
   ? "pk_live_Y2xlcmsubGlib2MudmVyY2VsLmFwcCQ"
   : "pk_test_bGFzdGluZy1mYWxjb24tOTEuY2xlcmsuYWNjb3VudHMuZGV2JA";
 
+// Where to go once signed in: the app, unless an agent's sign-in (OAuth) sent
+// the visitor here first, in which case it's back to that consent screen.
+// Only our own /oauth-consent is honoured; it's stashed for the session because
+// a Google round-trip comes back without the query string.
+const NEXT = (() => {
+  const ok = u => { try{
+    const x = new URL(u, location.origin);
+    return x.origin === location.origin && /^\/oauth-consent(\.html)?$/.test(x.pathname)
+      ? x.pathname + x.search : null;
+  }catch{ return null; } };
+  const q = ok(new URLSearchParams(location.search).get("redirect_url") || "");
+  try{ // the stash is good for ten minutes, so an abandoned attempt can't hijack a later sign-in
+    if(q) sessionStorage.setItem("liboc-next", JSON.stringify({ to: q, at: Date.now() }));
+    const s = JSON.parse(sessionStorage.getItem("liboc-next") || "null");
+    return q || (s && Date.now() - s.at < 600e3 && ok(s.to)) || "/app";
+  }catch{ return q || "/app"; }
+})();
+
 (() => { // load ClerkJS via the proxy (prod) or the FAPI encoded in the key (dev)
   const base = CLERK_LIVE ? location.origin + "/__clerk"
     : "https://" + atob(CLERK_PK.split("_")[2]).replace(/\$$/, "");
@@ -130,7 +148,7 @@ async function clerkInit(){
   clearTimeout(watchdog);
   if(window.Clerk.user){ // already signed in: straight to the app
     $("lockText").textContent = "Opening the library…";
-    location.replace("/app");
+    location.replace(NEXT);
     return;
   }
   // Came back from Google with an account we don't know? Handle it ourselves —
@@ -141,7 +159,7 @@ async function clerkInit(){
   const css = getComputedStyle(document.documentElement);
   const v = n => css.getPropertyValue(n).trim();
   window.Clerk.mountSignIn($("clerkMount"), {
-    fallbackRedirectUrl: "/app", forceRedirectUrl: "/app",
+    fallbackRedirectUrl: NEXT, forceRedirectUrl: NEXT,
     // Landing page — its hero IS the waitlist form. (Not "/#waitlist": Clerk's
     // router appends a trailing slash to hash URLs, which kills the anchor.)
     waitlistUrl: "/",
@@ -171,7 +189,7 @@ async function clerkInit(){
     }
   }});
   // Belt and braces: if Clerk signs the user in without navigating, go ourselves
-  window.Clerk.addListener(({ user }) => { if(user) location.replace("/app"); });
+  window.Clerk.addListener(({ user }) => { if(user) location.replace(NEXT); });
 }
 
 // An OAuth round-trip that found no matching account leaves the sign-in
@@ -196,7 +214,7 @@ async function handleUninvitedOauth(){
         const res = await client.signUp.create({ transfer: true });
         if(res.status === "complete"){
           await window.Clerk.setActive({ session: res.createdSessionId });
-          location.replace("/app");
+          location.replace(NEXT);
           return true;
         }
         email = res.emailAddress || null;

@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { handleMcp } from "../backend/mcp.mjs";
 
 const APP = process.argv[2] || fileURLToPath(new URL("../app.html", import.meta.url));
 const html = fs.readFileSync(APP, "utf8");
@@ -16,6 +17,29 @@ export function makeServer({ backend = "current" } = {}){
   let item = null;
   return {
     puts: 0, conflicts: 0,
+    // An agent's MCP call, through the real tools (backend/mcp.mjs) and the
+    // Lambda's save rule for them: read the item, change it, write rev+1.
+    async mcp(method, params){
+      const read = () => {
+        const st = item ? JSON.parse(item.state) : { entries: [], prompts: [], trash: [], deleted: {}, rev: 0, backupRev: 0 };
+        st.entries ||= []; st.prompts ||= [];
+        return st;
+      };
+      const out = await handleMcp({ jsonrpc: "2.0", id: 1, method, params }, {
+        read: async () => read(),
+        update: async change => {
+          const st = read(), res = change(st);
+          st.rev = (st.rev || 0) + 1;
+          item = { state: JSON.stringify(st), rev: st.rev };
+          return res;
+        } });
+      return out.result ?? out;
+    },
+    // tools/call, with the JSON result parsed (or { error } for a refused call).
+    async tool(name, args = {}){
+      const r = await this.mcp("tools/call", { name, arguments: args });
+      return r.isError ? { error: r.content[0].text } : JSON.parse(r.content[0].text);
+    },
     get state(){ return item ? JSON.parse(item.state) : null; },
     set state(s){ item = s ? { state: JSON.stringify(s), rev: s.rev } : null; },
     async handle(method, path, bodyStr){

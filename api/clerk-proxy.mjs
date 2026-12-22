@@ -23,7 +23,11 @@ export default async function handler(request) {
   // request.url is path-relative here, and the rewrite preserves the original
   // /__clerk/... pathname (the `path` query param it injects is redundant).
   const url = new URL(request.url, PROXY_URL);
-  const path = url.pathname.replace(/^\/__clerk\/?/, "");
+  // An MCP client looking up this OAuth server tries the "well-known" prefix
+  // BEFORE the issuer path (RFC 8414), so vercel.json also sends
+  // /.well-known/<doc>/__clerk here; Clerk serves it at /__clerk/.well-known/<doc>.
+  const wk = url.pathname.match(/^\/\.well-known\/([\w-]+)\/__clerk$/);
+  const path = wk ? ".well-known/" + wk[1] : url.pathname.replace(/^\/__clerk\/?/, "");
   url.searchParams.delete("path");
   const qs = url.searchParams.toString();
 

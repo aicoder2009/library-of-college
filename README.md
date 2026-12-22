@@ -14,6 +14,7 @@ Supplemental essays ("Why us?", community, leadership…) reward specific, lived
 - **Frictionless capture** — a quick-dump modal (`d`), per-category multiline dump bars, and a slide-over composer. AI auto-titles and auto-categorizes dumps (`/title`, `/classify`).
 - **Prompt matching** (`/match`) — paste a real essay prompt; the model returns your best-fitting entries labeled *strong* or *possible*, each with a concrete "why", plus an optional **✦ Breakdown**: what the prompt is secretly asking, school-specific advice, a gap analysis, and a suggested outline.
 - **⌘K palette with two search modes** — *Verbatim* (literal word-AND fuzzy matching, instant) and *✦ Ideas* (AI semantic search via `/search`, with a one-line "why" per hit).
+- **Bring your own agent** — the library is also a remote [MCP](https://modelcontextprotocol.io) server at `/mcp`. **Agents → Add to Claude** in the sidebar opens Claude's add-connector dialog with it filled in; any other MCP client (Claude Code, Cursor, ChatGPT…) takes the URL. The agent signs in as you, then reads your stories, picks them for an essay, files new ones, and interviews you to fill out thin notes with its own model. It has no delete tool and can only append to what you wrote.
 - **Essays page** — every prompt you're answering, with its deadline, word limit, and status, sorted by what's due next (the nearest deadline shows in the sidebar). Pick stories per prompt, then **Copy brief** for the prompt plus those stories word for word.
 - **Used-in tags** — luggage-tag chips tracking which essay/school each story was spent on.
 - **Clip to Library** — a bookmarklet: select text on a college's site, click it, and the composer opens with the passage and its link, filed under Why School.
@@ -45,12 +46,14 @@ index.html            the public landing page (waitlist signup), served at /
 app.html              the entire app in one file, served at /app;
                       only external resource is ClerkJS
 backend/index.mjs     one AWS Lambda (Node 24) behind an API Gateway HTTP API
+backend/mcp.mjs       the MCP server's protocol and tools (loaded by the Lambda)
 DynamoDB              one table; each account's full library is a single JSON item
                       (waitlist signups in one more)
 ```
 
 - **Sync model**: the client GETs/PUTs the whole state. Every PUT claims the next `rev` after the one the client last saw; the Lambda rejects stale revs (409), and the client re-fetches, merges by id (newer `updatedAt` wins per entry and prompt; deletions travel as tombstones), and retries. Simple, and safe across devices.
 - **Auth**: [Clerk](https://clerk.com) (waitlist sign-up mode). The frontend mounts Clerk's sign-in; the Lambda verifies the RS256 session JWT against the instance JWKS. Any signed-in user gets their own library; `ALLOWED_USER_ID` marks the owner/admin account(s).
+- **Agents (MCP)**: `<site>/mcp` is rewritten by Vercel to the Lambda. It is stateless JSON-RPC over HTTP. An agent signs in through Clerk's OAuth server (discovered from `/.well-known/oauth-protected-resource/mcp`; consent screen at `/oauth-consent`) and holds an access token whose audience is the MCP URL. The Lambda accepts that token on `/mcp` only, and the app's session token everywhere else only. A tool write is the same whole-item save the app makes (read, change, claim `rev+1`, conditional put), so an open tab simply gets a 409 and merges.
 - **AI**: Claude, called only from the Lambda, with inference kept in the US. No API key exists anywhere: the Lambda signs in with Workload Identity Federation, trading a short-lived AWS identity token for a short-lived Claude token that the Anthropic SDK refreshes on its own. Claude Opus 5.5 handles titling, sorting, polish, prompt matching and idea search.
 - **localStorage** is only a boot cache — server state always wins.
 
@@ -59,16 +62,16 @@ DynamoDB              one table; each account's full library is a single JSON it
 There's no one-command installer; it's a personal tool. But the surface area is small:
 
 1. **DynamoDB**: create a table (any name) with partition key `pk` (string). Enable point-in-time recovery, and TTL on attribute `ttl` (reaps the daily backups).
-2. **Lambda**: run `npm ci --omit=dev` in `backend/` and deploy a zip of `index.mjs`, `package.json` and `node_modules` (Node 24; the AWS SDK comes with the runtime) behind an API Gateway HTTP API with routes `GET/PUT /entries`, `POST /title|classify|match|search|polish`, `POST/GET /waitlist`, and `OPTIONS` passthrough. Give its role `dynamodb:GetItem/PutItem/DeleteItem` on the table, plus `sts:GetWebIdentityToken` limited to the audience `https://api.anthropic.com` (condition key `sts:IdentityTokenAudience`). Set the env vars listed in [`backend/.env.example`](backend/.env.example). Configure API Gateway CORS with the same origins as `ALLOWED_ORIGINS`.
+2. **Lambda**: run `npm ci --omit=dev` in `backend/` and deploy a zip of `index.mjs`, `mcp.mjs`, `package.json` and `node_modules` (Node 24; the AWS SDK comes with the runtime) behind an API Gateway HTTP API with routes `GET/PUT /entries`, `POST /title|classify|match|search|polish`, `POST/GET /waitlist`, `/mcp`, `GET /.well-known/oauth-protected-resource[/mcp]`, and `OPTIONS` passthrough. Give its role `dynamodb:GetItem/PutItem/DeleteItem` on the table, plus `sts:GetWebIdentityToken` limited to the audience `https://api.anthropic.com` (condition key `sts:IdentityTokenAudience`). Set the env vars listed in [`backend/.env.example`](backend/.env.example). Configure API Gateway CORS with the same origins as `ALLOWED_ORIGINS`.
 3. **Claude**: run `aws iam enable-outbound-web-identity-federation` once (it prints your account's token issuer URL). In the Claude Console under Keys & access → Workload identity, register that issuer (OIDC discovery), create a service account, and create a federation rule whose subject is the Lambda role's ARN (exact match), audience `https://api.anthropic.com`, scope `workspace:inference`. Put the rule, organization and service-account IDs in the Lambda env.
-4. **Clerk**: create an app, put its Frontend API URL in `CLERK_ISSUER`, and restrict sign-ups (waitlist or allowlist) — anyone who can sign in gets a library and can spend your Claude credits. Optionally list admin user ids in `ALLOWED_USER_ID`.
-5. **Frontend**: edit the `API` constant and the hostname-gated `CLERK_LIVE` key block near the top of the `<script>` in `app.html` and `login.html` (and `API` in `index.html` if you keep the landing page); swap the `liboc.vercel.app` URLs in the `<head>` meta tags for your own. Host everything anywhere static (`vercel deploy --prod`). The `/__clerk` proxy (`api/clerk-proxy.mjs`) is only needed when, like liboc, you can't point a CNAME at Clerk — then set `CLERK_PROXY_URL` and `CLERK_SECRET_KEY` in the Vercel env. On your own domain, skip it.
+4. **Clerk**: create an app, put its Frontend API URL in `CLERK_ISSUER`, and restrict sign-ups (waitlist or allowlist) — anyone who can sign in gets a library and can spend your Claude credits. Optionally list admin user ids in `ALLOWED_USER_ID`. For agent access, under OAuth applications → Settings turn on **Publish CIMD support** and **Include Audience**, and (unless you use Clerk's hosted Account Portal) set Paths → sign-in to `/login` and OAuth consent to `/oauth-consent`.
+5. **Frontend**: edit the `API` constant and the hostname-gated `CLERK_LIVE` key block near the top of the `<script>` in `app.html`, `login.html` and `oauth-consent.html` (and `API` in `index.html` if you keep the landing page); point the `/mcp` and `/.well-known/oauth-protected-resource` rewrites in `vercel.json` at your API Gateway URL; swap the `liboc.vercel.app` URLs in the `<head>` meta tags for your own. Host everything anywhere static (`vercel deploy --prod`). The `/__clerk` proxy (`api/clerk-proxy.mjs`) is only needed when, like liboc, you can't point a CNAME at Clerk — then set `CLERK_PROXY_URL` and `CLERK_SECRET_KEY` in the Vercel env. On your own domain, skip it.
 
 Sanity-check the JS and run the tests before deploying:
 
 ```sh
 awk '/<script>/{f=1;next}/<\/script>/{f=0}f' index.html > /tmp/x.js && node --check /tmp/x.js
-node --check backend/index.mjs
+node --check backend/index.mjs && node --check backend/mcp.mjs
 node tests/app.test.mjs   # runs app.html in Node against a fake server — no dependencies
 ```
 
@@ -79,7 +82,9 @@ node tests/app.test.mjs   # runs app.html in Node against a fake server — no d
 | `index.html` | Public landing page (waitlist) |
 | `login.html` | Sign-in page at `/login` |
 | `app.html` | The entire app |
+| `oauth-consent.html` | Consent screen for an agent's sign-in, at `/oauth-consent` |
 | `backend/index.mjs` | The entire API |
+| `backend/mcp.mjs` | MCP protocol and tools for agents |
 | `api/clerk-proxy.mjs` | Vercel edge proxy for Clerk's Frontend API (vercel.app-subdomain workaround) |
 | `docs/design-system.md` | Design tokens, components, overlay + responsive rules |
 | `tools/genicons.py` | Generates the favicon/app icons and `og-image.png` (Pillow) |
