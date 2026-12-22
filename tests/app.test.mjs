@@ -615,6 +615,11 @@ section("21e. appends that repeat existing words, bad dates, odd tool names");
     "an append whose words already occur in the story is still kept");
   const bad = await srv.mcp("tools/call", { name: "save_essay", arguments: { prompt: "Why us?", due: "2027-02-30" } });
   ok(bad.isError, "a date that doesn't exist is refused");
+  for(const due of ["2027-13-01", "2027-02-32", "tomorrow"])
+    ok((await srv.mcp("tools/call", { name: "save_essay", arguments: { prompt: "Why us?", due } })).isError, due + " is refused cleanly");
+  ok(!(await srv.mcp("tools/call", { name: "save_essay", arguments: { prompt: "Why us?", due: "2028-02-29" } })).isError, "a leap day is fine");
+  await srv.tool("update_story", { id: x, add_used_in: "Rice" });
+  ok(srv.state.entries.find(e => e.id === x).tags.includes("Rice"), "add_used_in takes a single name too");
   for(const name of ["constructor", "__proto__", "toString"]){
     const r = await srv.mcp("tools/call", { name, arguments: {} });
     ok(r.isError, name + " is not a tool");

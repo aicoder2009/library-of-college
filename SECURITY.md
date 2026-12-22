@@ -15,3 +15,7 @@ Include what you found, how to reproduce it, and the impact you expect. You'll g
 - The hosted instance at liboc.vercel.app — test only against **your own** account. Don't access other people's data, run load tests, or burn through the AI endpoints.
 
 Clerk publishable keys (`pk_…`) and the API Gateway URL in the frontend are public by design; they're not vulnerabilities on their own.
+
+## Known limits
+
+- An agent's access token is a signed JWT checked on its own, valid for up to 24 hours. Disconnecting an agent stops it getting new tokens, but one it already holds keeps working until it expires.

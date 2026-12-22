@@ -58,6 +58,10 @@ const schTag = sch => String(sch || "").split(/[·,]/)[0].trim();
 const str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
 // The app stamps edits with the browser's clock and merges by newest stamp, so
 // a write here must never look older than the copy it changed.
+const realDate = d => { // "2027-02-30" parses, as March 2
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(d + "T00:00:00Z") : NaN;
+  return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+};
 const after = (x, now) => Math.max(now, (x.updatedAt || x.createdAt || 0) + 1);
 const day = ts => ts ? new Date(ts).toISOString().slice(0, 10) : null;
 
@@ -216,7 +220,8 @@ const impl = {
     const title = str(a.title, MAX_TITLE);
     if(title && title !== e.title){ e.title = title; changed = true; }
     if(a.categories != null){ e.cats = cats(a.categories); changed = true; }
-    if(Array.isArray(a.add_used_in) && mergeTags(state, e, a.add_used_in)) changed = true;
+    const used = typeof a.add_used_in === "string" ? [a.add_used_in] : a.add_used_in;
+    if(Array.isArray(used) && mergeTags(state, e, used)) changed = true;
     if(!changed) bad("Nothing to change: give append, title, categories or add_used_in.");
     e.updatedAt = after(e, now);
     return { saved: brief(e) };
@@ -239,7 +244,7 @@ const impl = {
     if(a.school != null) p.sch = str(a.school, 120);
     if(a.due != null){
       const d = str(a.due, 10);
-      if(d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || new Date(d + "T00:00:00Z").toISOString().slice(0, 10) !== d)) bad("due must be YYYY-MM-DD");
+      if(d && !realDate(d)) bad("due must be a real date, YYYY-MM-DD");
       p.due = d;
     }
     if(a.word_limit != null){
