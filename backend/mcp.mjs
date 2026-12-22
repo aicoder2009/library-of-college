@@ -56,6 +56,9 @@ const bad = msg => { throw new ToolError(msg); };
 const wc = s => { s = String(s || "").trim(); return s ? s.split(/\s+/).length : 0; };
 const schTag = sch => String(sch || "").split(/[·,]/)[0].trim();
 const str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
+// The app stamps edits with the browser's clock and merges by newest stamp, so
+// a write here must never look older than the copy it changed.
+const after = (x, now) => Math.max(now, (x.updatedAt || x.createdAt || 0) + 1);
 const day = ts => ts ? new Date(ts).toISOString().slice(0, 10) : null;
 
 function cats(v){
@@ -206,13 +209,16 @@ const impl = {
       const body = (e.body ? e.body.trimEnd() + "\n\n" : "") + add;
       if(body.length > MAX_BODY) bad(`That would make the story too long (max ${MAX_BODY} characters)`);
       e.body = body; changed = true;
+      // Also kept apart (last five): an app tab that edits this story before
+      // it has seen the append puts the text back when it merges (keepAdds).
+      e.adds = [...(Array.isArray(e.adds) ? e.adds : []), { at: after(e, now), text: add }].slice(-5);
     }
     const title = str(a.title, MAX_TITLE);
     if(title && title !== e.title){ e.title = title; changed = true; }
     if(a.categories != null){ e.cats = cats(a.categories); changed = true; }
     if(Array.isArray(a.add_used_in) && mergeTags(state, e, a.add_used_in)) changed = true;
     if(!changed) bad("Nothing to change: give append, title, categories or add_used_in.");
-    e.updatedAt = now;
+    e.updatedAt = after(e, now);
     return { saved: brief(e) };
   },
   save_essay(a, state, now){
@@ -254,11 +260,11 @@ const impl = {
       // Picking a story tags it with the prompt's school, as the app does.
       for(const id of ids) if(!had.has(id) && tag){
         const e = state.entries.find(x => x.id === id);
-        if(mergeTags(state, e, [tag])) e.updatedAt = now;
+        if(mergeTags(state, e, [tag])) e.updatedAt = after(e, now);
       }
       p.picks = ids;
     }
-    p.updatedAt = now;
+    p.updatedAt = after(p, now);
     return { saved: essay(state, p) };
   },
   start_interview(a, state){

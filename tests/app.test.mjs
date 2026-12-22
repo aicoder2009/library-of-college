@@ -561,15 +561,59 @@ section("21b. the Agents dialog offers this origin's MCP URL");
 {
   const A = makeDevice("A", makeServer()); await A.signIn();
   A.els.get("agentBtn").onclick();
-  ok(A.run("agentOpen() && overlayOpen()"), "opens as an overlay");
+  ok(A.run("agentOpen()"), "opens");
   ok(A.els.get("agentUrl").textContent === "http://localhost:8765/mcp", "shows <origin>/mcp");
   ok(A.els.get("agentClaude").href === "https://claude.ai/customize/connectors?modal=add-custom-connector"
     + "&connectorName=Library%20of%20College&connectorUrl=http%3A%2F%2Flocalhost%3A8765%2Fmcp", "Add to Claude link is prefilled");
   A.els.get("agentCopyCmd").onclick({ currentTarget: A.els.get("agentCopyCmd") });
   await sleep(5);
   ok(A.clipboard === "claude mcp add --transport http liboc http://localhost:8765/mcp", "copies the Claude Code command");
-  A.run("closeAgent()");
-  ok(!A.run("overlayOpen()"), "closes");
+  A.run("closeAgent()"); await A.settle();
+  ok(!A.run("agentOpen()"), "closes");
+}
+
+section("21c. a tab that never saw an agent's append edits the same story: the append survives");
+{
+  const srv = makeServer();
+  const A = makeDevice("A", srv); await A.signIn();
+  const x = add(A, "thin");
+  await A.settle();
+  await srv.tool("update_story", { id: x, append: "What I told the agent." });
+  await srv.tool("update_story", { id: x, append: "A second answer." });
+  // stale tab: tags the story (body untouched), then rewrites the body outright
+  A.run(`(() => { const e = byId(${JSON.stringify(x)}); e.tags = ["Rice"]; e.updatedAt = Date.now() + 5; persist(); })()`);
+  await A.settle();
+  let e = srv.state.entries.find(e => e.id === x);
+  ok(e.body === "thin\n\nWhat I told the agent.\n\nA second answer." && e.tags.join() === "Rice",
+    "stale tag edit keeps both appends and the tag");
+  const B = makeDevice("B", srv); await B.signIn();
+  await srv.tool("update_story", { id: x, append: "Third answer." });
+  B.run(`(() => { const e = byId(${JSON.stringify(x)}); e.body = "my rewrite"; e.updatedAt = Date.now() + 5; persist(); })()`);
+  await B.settle();
+  e = srv.state.entries.find(e => e.id === x);
+  ok(e.body === "my rewrite\n\nThird answer.", "stale rewrite wins, with only the unseen append re-added");
+  // having seen an append, deleting it sticks
+  B.run(`(() => { const e = byId(${JSON.stringify(x)}); e.body = "my rewrite"; e.updatedAt = Date.now() + 9; persist(); })()`);
+  await B.settle();
+  await srv.tool("add_story", { title: "Elsewhere", body: "forces B's next push to merge", categories: [0] });
+  B.run(`(() => { const e = byId(${JSON.stringify(x)}); e.pinned = true; e.updatedAt = Date.now() + 20; persist(); })()`);
+  await B.settle();
+  ok(srv.conflicts >= 3 && srv.state.entries.find(e => e.id === x).body === "my rewrite",
+    "an append the student removed is not put back by a later merge");
+}
+
+section("21d. agent writes never look older than the copy they change (fast laptop clock)");
+{
+  const srv = makeServer();
+  const A = makeDevice("A", srv); await A.signIn();
+  const x = add(A, "note"), y = add(A, "other");
+  A.run(`byId(${JSON.stringify(x)}).updatedAt = Date.now() + 120000; persist()`);
+  await A.settle();
+  await srv.tool("update_story", { id: x, append: "Said two minutes 'earlier'." });
+  ok(srv.state.entries.find(e => e.id === x).updatedAt > Date.now() + 119000, "append stamped after the existing copy");
+  A.run(`(() => { const e = byId(${JSON.stringify(y)}); e.pinned = true; e.updatedAt = Date.now(); persist(); })()`);
+  await A.settle();
+  ok(srv.state.entries.find(e => e.id === x).body.includes("Said two minutes"), "an edit to another story doesn't drop it");
 }
 
 section("22. an agent's first write creates a library the app can open");

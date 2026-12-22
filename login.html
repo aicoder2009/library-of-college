@@ -88,9 +88,10 @@ const NEXT = (() => {
       ? x.pathname + x.search : null;
   }catch{ return null; } };
   const q = ok(new URLSearchParams(location.search).get("redirect_url") || "");
-  try{
-    if(q) sessionStorage.setItem("liboc-next", q);
-    return q || ok(sessionStorage.getItem("liboc-next") || "") || "/app";
+  try{ // the stash is good for ten minutes, so an abandoned attempt can't hijack a later sign-in
+    if(q) sessionStorage.setItem("liboc-next", JSON.stringify({ to: q, at: Date.now() }));
+    const s = JSON.parse(sessionStorage.getItem("liboc-next") || "null");
+    return q || (s && Date.now() - s.at < 600e3 && ok(s.to)) || "/app";
   }catch{ return q || "/app"; }
 })();
 

@@ -1180,7 +1180,7 @@ function mergeStates(local, server){
   const stamp = x => x.updatedAt || x.createdAt || 0;
   const union = (mine, theirs) => {
     const m = new Map(theirs.map(x => [x.id, x]));
-    mine.forEach(x => { const o = m.get(x.id); if(!o || stamp(x) >= stamp(o)) m.set(x.id, x); });
+    mine.forEach(x => { const o = m.get(x.id); if(!o || stamp(x) >= stamp(o)) m.set(x.id, o ? keepAdds(x, o) : x); });
     return [...m.values()].filter(x => !(deleted[x.id] >= stamp(x)));
   };
   const entries = union(local.entries, server.entries).sort((a, b) => b.createdAt - a.createdAt);
@@ -1198,6 +1198,16 @@ function mergeStates(local, server){
   return prune({ ...server, ...local, entries, prompts, deleted,
     trash: [...trash.values()].sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0)),
     rev: server.rev, backupRev: Math.max(local.backupRev, server.backupRev) });
+}
+// An agent appends to a story on the server (backend/mcp.mjs) and lists its
+// last few appends in `adds`. If this copy was edited without having seen one,
+// newest-wins would drop that text, so it's put back under the local edit.
+function keepAdds(mine, theirs){
+  const seen = Math.max(0, ...(mine.adds || []).map(a => +a.at || 0));
+  const fresh = (theirs.adds || []).filter(a => a && a.at > seen && typeof a.text === "string");
+  if(!fresh.length) return mine;
+  return { ...mine, adds: theirs.adds, body: fresh.reduce((b, a) =>
+    b.includes(a.text) ? b : (b ? b.trimEnd() + "\n\n" : "") + a.text, mine.body || "") };
 }
 // Keep the synced copy small (the server caps it at 350KB): trash by age,
 // count and size; tombstones by age.
@@ -1421,7 +1431,7 @@ async function pushState(msg){
 // while anything local is pending, an overlay is open, or an inline editor that
 // a re-render would drop is open (the tag editors; Essays inputs carry their
 // text through render via data-keep).
-const overlayOpen = () => composerOpen() || dumpOpen() || matchOpen() || palOpen() || agentOpen();
+const overlayOpen = () => composerOpen() || dumpOpen() || matchOpen() || palOpen();
 async function pull(){
   if(syncing || dirty || !baseKnown || authBlocked || isLocked() || overlayOpen()
      || document.querySelector("#view .taginput, #viewhead input")) return;
@@ -1881,7 +1891,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if((e.metaKey || e.ctrlKey) && e.key === "Enter"){ if(composerOpen()) saveEntry(); return; }
-  if(e.target.closest?.("input,textarea")) return;
+  if(e.target.closest?.("input,textarea") || agentOpen()) return; // no shortcuts behind the dialog
   if(e.key === "/"){ e.preventDefault(); $("search").focus(); }
   else if(e.key === "n" || e.key === "N"){ e.preventDefault(); openComposer(); }
   else if(e.key === "d" || e.key === "D"){ e.preventDefault(); openDump(); }
@@ -2553,7 +2563,8 @@ function openAgent(){
     + "&connectorName=" + encodeURIComponent("Library of College") + "&connectorUrl=" + encodeURIComponent(url);
   $("agent").classList.add("on"); $("agentClaude").focus();
 }
-function closeAgent(){ $("agent").classList.remove("on"); }
+// Closing it is often the moment after an agent was connected: fetch its edits.
+function closeAgent(){ $("agent").classList.remove("on"); if(!dirty && !isLocked()) pull(); }
 $("agentBtn").onclick = openAgent;
 $("agent").onclick = e => { if(e.target === $("agent")) closeAgent(); };
 $("agentCopyUrl").onclick = e => copyFlip($("agentUrl").textContent, e.currentTarget);
