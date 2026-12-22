@@ -209,7 +209,7 @@ const impl = {
       const body = (e.body ? e.body.trimEnd() + "\n\n" : "") + add;
       if(body.length > MAX_BODY) bad(`That would make the story too long (max ${MAX_BODY} characters)`);
       e.body = body; changed = true;
-      // Also kept apart (last five): an app tab that edits this story before
+      // Also kept apart (last twenty): an app tab that edits this story before
       // it has seen the append puts the text back when it merges (keepAdds).
       e.adds = [...(Array.isArray(e.adds) ? e.adds : []), { at: after(e, now), text: add }].slice(-20);
     }
