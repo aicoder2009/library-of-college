@@ -4,6 +4,9 @@
     { "source": "/__clerk/:path*", "destination": "/api/clerk-proxy?path=:path*" },
     { "source": "/.well-known/oauth-authorization-server/__clerk", "destination": "/api/clerk-proxy" },
     { "source": "/.well-known/openid-configuration/__clerk", "destination": "/api/clerk-proxy" },
+    { "source": "/mcp", "has": [{ "type": "host", "value": "evidence-bank.vercel.app" }], "destination": "https://3abskrlijk.execute-api.us-east-1.amazonaws.com/mcp?site=evidence-bank.vercel.app" },
+    { "source": "/.well-known/oauth-protected-resource", "has": [{ "type": "host", "value": "evidence-bank.vercel.app" }], "destination": "https://3abskrlijk.execute-api.us-east-1.amazonaws.com/.well-known/oauth-protected-resource?site=evidence-bank.vercel.app" },
+    { "source": "/.well-known/oauth-protected-resource/mcp", "has": [{ "type": "host", "value": "evidence-bank.vercel.app" }], "destination": "https://3abskrlijk.execute-api.us-east-1.amazonaws.com/.well-known/oauth-protected-resource/mcp?site=evidence-bank.vercel.app" },
     { "source": "/mcp", "destination": "https://3abskrlijk.execute-api.us-east-1.amazonaws.com/mcp" },
     { "source": "/.well-known/oauth-protected-resource", "destination": "https://3abskrlijk.execute-api.us-east-1.amazonaws.com/.well-known/oauth-protected-resource" },
     { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "https://3abskrlijk.execute-api.us-east-1.amazonaws.com/.well-known/oauth-protected-resource/mcp" }
