@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf8f3">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191712">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png">
+<title>Connect an agent — Library of College</title>
+<style>
+  :root{
+    --bg:#faf8f3; --panel:#fffdf8; --ink:#221f1a; --muted:#756e64; --faint:#aca397;
+    --faint-text:#8a8276;
+    --line:#e6e0d4;
+    --warn:#c2410c;
+    --tagbg:#eadfc6; --tagink:#6d5f42;
+    --serif:ui-serif,"Iowan Old Style",Georgia,"Times New Roman",serif;
+    --lift:0 8px 28px rgba(30,25,15,.08);
+    --hc:#f3b97a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#191712; --panel:#211e18; --ink:#ede8dd; --muted:#a29a8b; --faint:#6f695e;
+      --faint-text:#857d6f;
+      --line:#322e26;
+      --warn:#fb923c;
+      --tagbg:#35301f; --tagink:#c9b988;
+      --lift:0 8px 28px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  ::selection{background:var(--tagbg);color:var(--ink)}
+  body{margin:0;min-height:100svh;display:flex;background:var(--bg);color:var(--ink);
+    font:16px/1.6 ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;padding:24px}
+  a{color:inherit}
+  :where(a):focus-visible{outline:2px solid var(--muted);outline-offset:2px;border-radius:4px}
+  .hl{background:linear-gradient(transparent 60%,var(--hc) 0);padding:0 2px;margin:0 -2px}
+  @media (prefers-color-scheme: dark){
+    .hl{background:linear-gradient(transparent calc(100% - 3px),var(--hc) 0)}
+  }
+  main{margin:auto;width:100%;max-width:420px;text-align:center}
+  .brand{font-family:var(--serif);font-weight:700;font-size:22px;letter-spacing:-.01em;
+    text-decoration:none;display:inline-block;margin-bottom:6px}
+  #lockText{color:var(--muted);font-size:13.5px;margin:0 0 18px}
+  #clerkMount{display:flex;justify-content:center}
+  .lockerr{color:var(--warn);font-size:12.5px;min-height:18px;margin-top:12px}
+  .alt{color:var(--faint-text);font-size:13px;margin-top:22px;line-height:1.6}
+  .alt a{color:var(--muted);font-weight:600}
+  .alt a:hover{color:var(--ink)}
+  .wl-note{color:var(--muted);font-size:14px;line-height:1.65;margin:10px 0 0}
+  .wl-note a{color:var(--ink);font-weight:600}
+  .wl-tag{display:inline-block;background:var(--tagbg);color:var(--tagink);
+    border-radius:6px;padding:1px 8px;font-weight:600;font-size:13px}
+  .what{color:var(--muted);font-size:13px;line-height:1.6;margin:18px auto 0;max-width:360px}
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="/"><span class="hl">L</span>ibrary of College</a>
+  <p id="lockText">Loading…</p>
+  <div id="clerkMount"></div>
+  <div class="lockerr" id="lockErr"></div>
+  <p class="what" id="what" hidden>Allowing this lets the agent read your stories and essays, add new
+    stories, add detail to existing ones, and save essay picks. It can’t delete anything or
+    rewrite what you’ve written. Disconnect it any time from the agent’s own settings.</p>
+</main>
+
+<script>
+// The consent screen of an agent's sign-in (OAuth). Clerk's authorize endpoint
+// sends the browser here (Clerk dashboard → Paths → OAuth consent) with the
+// request in the query string; the mounted component reads it, shows who is
+// asking, and sends Allow/Deny back to Clerk. Signed-out visitors go through
+// /login, which returns them here.
+const $ = id => document.getElementById(id);
+const CLERK_LIVE = location.hostname === "liboc.vercel.app";
+const CLERK_PK = CLERK_LIVE
+  ? "pk_live_Y2xlcmsubGlib2MudmVyY2VsLmFwcCQ"
+  : "pk_test_bGFzdGluZy1mYWxjb24tOTEuY2xlcmsuYWNjb3VudHMuZGV2JA";
+
+(() => {
+  const base = CLERK_LIVE ? location.origin + "/__clerk"
+    : "https://" + atob(CLERK_PK.split("_")[2]).replace(/\$$/, "");
+  // ClerkJS v6 is the first major with the public consent component, and it
+  // ships its components as a separate bundle that has to load first.
+  const add = (src, then) => {
+    const s = document.createElement("script");
+    s.src = base + src; s.crossOrigin = "anonymous";
+    s.setAttribute("data-clerk-publishable-key", CLERK_PK);
+    if(CLERK_LIVE) s.setAttribute("data-clerk-proxy-url", location.origin + "/__clerk");
+    s.onload = then;
+    s.onerror = () => { $("lockText").textContent = "Couldn’t load sign-in — check your connection and refresh."; };
+    document.head.appendChild(s);
+  };
+  add("/npm/@clerk/ui@1/dist/ui.browser.js",
+    () => add("/npm/@clerk/clerk-js@6/dist/clerk.browser.js", init));
+})();
+
+async function init(){
+  if(top !== self){ $("lockText").textContent = "Open this page in its own tab."; return; }
+  try{ await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } }); }
+  catch(e){
+    $("lockText").textContent = "Couldn’t load sign-in — refresh to retry.";
+    $("lockErr").textContent = e?.message || "";
+    return;
+  }
+  if(!new URLSearchParams(location.search).get("client_id")){
+    $("lockText").innerHTML = 'Nothing to approve here. <a href="/app">Open the library</a>';
+    return;
+  }
+  if(!window.Clerk.user){
+    location.replace("/login?redirect_url=" + encodeURIComponent(location.pathname + location.search));
+    return;
+  }
+  try{ sessionStorage.removeItem("liboc-next"); }catch{}
+  $("lockText").textContent = "An agent is asking to use your library.";
+  const css = getComputedStyle(document.documentElement);
+  const v = n => css.getPropertyValue(n).trim();
+  window.Clerk.mountOAuthConsent($("clerkMount"), { appearance: {
+    variables: {
+      colorPrimary: v("--ink"),
+      colorTextOnPrimaryBackground: v("--bg"),
+      colorPrimaryForeground: v("--bg"),
+      colorBackground: v("--panel"),
+      colorText: v("--ink"),
+      colorTextSecondary: v("--muted"),
+      colorDanger: v("--warn"),
+      borderRadius: "10px",
+      fontFamily: 'ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif',
+      fontSize: "15px"
+    },
+    elements: {
+      card: { boxShadow: v("--lift"), border: "1px solid " + v("--line") },
+      cardBox: { boxShadow: "none" },
+      headerTitle: { fontFamily: v("--serif"), fontWeight: "600", letterSpacing: "-.01em" }
+    }
+  }});
+  $("what").hidden = false;
+}
+</script>
+</body>
+</html>

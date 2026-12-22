@@ -28,7 +28,9 @@ async function getJwks(iss){
 }
 const b64uJson = s => JSON.parse(Buffer.from(s, "base64url").toString());
 
-async function verifyClerk(token){
+// Signature, issuer and time checks shared by both kinds of Clerk token. Returns
+// { header, c } or null. Callers MUST then check which kind of token it is.
+async function verifyJwt(token){
   try{
     const [h, p, sig] = (token || "").split(".");
     if(!h || !p || !sig) return null;
@@ -51,14 +53,36 @@ async function verifyClerk(token){
     const now = Date.now() / 1000;
     if(c.exp < now - 5 || (c.nbf && c.nbf > now + 5)) return null;
     if(!c.sub || typeof c.sub !== "string" || c.sub.length > 64) return null;
-    if(c.azp && !AZP.has(c.azp)) return null;
-    return c;
+    return { header, c };
   }catch{ return null; }
 }
+// The app's own session token. Clerk signs OAuth access tokens (what an MCP
+// client holds) with the same keys, so a session must look like one: those
+// tokens are `at+jwt` with an audience and client id, and get /mcp only.
+async function verifyClerk(token){
+  const v = await verifyJwt(token);
+  if(!v) return null;
+  const { header, c } = v;
+  if(header.typ === "at+jwt" || c.client_id || c.aud) return null;
+  if(typeof c.sid !== "string" || !c.sid.startsWith("sess_")) return null;
+  if(c.azp && !AZP.has(c.azp)) return null;
+  return c;
+}
+// An OAuth access token for the MCP endpoint at `origin`: issued by that
+// origin's Clerk instance, for exactly that resource (RFC 8707 audience).
+async function verifyMcpToken(token, origin){
+  const v = await verifyJwt(token);
+  if(!v) return null;
+  const { header, c } = v;
+  if(header.typ !== "at+jwt" || typeof c.client_id !== "string") return null;
+  if(c.iss !== mcpIssuer(origin)) return null;
+  if(![].concat(c.aud || []).includes(origin + "/mcp")) return null;
+  return c;
+}
 
-const resp = (code, body) => ({ statusCode: code,
+const resp = (code, body, headers = {}) => ({ statusCode: code,
   headers: { "content-type": "application/json", "cache-control": "no-store",
-    "x-content-type-options": "nosniff" }, body: JSON.stringify(body) });
+    "x-content-type-options": "nosniff", ...headers }, body: JSON.stringify(body) });
 
 // Origins the frontend legitimately runs on (mirrors the API Gateway CORS list).
 // A session token minted on any other origin is rejected even if its signature
@@ -71,14 +95,110 @@ const AZP = new Set((process.env.ALLOWED_ORIGINS ||
 // Best-effort per-user budget for the AI routes (cost guard, not a turnstile):
 // counts live in container memory, so it resets on cold start and is per
 // concurrent instance — fine for this traffic, and free.
-const aiCalls = new Map(); // userId -> [timestamps]
-function aiBudgetExceeded(sub){
+const aiCalls = new Map(), mcpCalls = new Map(); // userId -> [timestamps]
+function overBudget(calls, sub, max){
   const now = Date.now();
-  const w = (aiCalls.get(sub) || []).filter(t => now - t < 300e3);
-  if(w.length >= 30) return true;
-  w.push(now); aiCalls.set(sub, w);
-  if(aiCalls.size > 500) aiCalls.clear(); // don't let a scan grow memory forever
+  const w = (calls.get(sub) || []).filter(t => now - t < 300e3);
+  if(w.length >= max) return true;
+  w.push(now); calls.set(sub, w);
+  if(calls.size > 500) calls.clear(); // don't let a scan grow memory forever
   return false;
+}
+const aiBudgetExceeded = sub => overBudget(aiCalls, sub, 30);
+
+// ── MCP: bring-your-own-agent access (tools live in mcp.mjs) ───────────────
+// The public MCP URL is <site origin>/mcp, which Vercel rewrites here, so the
+// origin comes from x-forwarded-host and must be one we serve. Each origin
+// signs in against its own Clerk instance: the issuer proxied under that
+// origin (prod), else the first issuer that isn't under any of them (dev).
+function mcpOrigin(event){
+  const host = String(event.headers["x-forwarded-host"] || "").split(",")[0].trim();
+  return AZP.has("https://" + host) ? "https://" + host : [...AZP][0];
+}
+function mcpIssuer(origin){
+  const all = [...ISSUERS];
+  return all.find(i => i.startsWith(origin + "/"))
+    || all.find(i => ![...AZP].some(o => i.startsWith(o + "/")));
+}
+// Once per day, snapshot the pre-change state so app-level corruption is a
+// one-item restore. DynamoDB TTL (attribute "ttl", enabled on the table)
+// reaps snapshots after ~15 days. Best-effort: never blocks the save.
+async function snapshot(item, prefix){
+  const day = new Date().toISOString().slice(0, 10);
+  try{
+    await db.send(new PutItemCommand({ TableName: TABLE,
+      Item: { pk: { S: prefix + day }, state: item.state,
+        ttl: { N: String(Math.floor(Date.now() / 1000) + 15 * 86400) } },
+      ConditionExpression: "attribute_not_exists(pk)" }));
+  }catch{ /* today's snapshot already exists */ }
+}
+// The library as MCP tools see it. A write is the same whole-item save the app
+// makes: read, change, claim rev+1, and put only if nobody else got there
+// first (retrying on the fresh copy). Open app tabs then 409, pull and merge.
+function mcpStore(DATA_KEY, BACKUP_PREFIX){
+  const get = async () => {
+    const d = await db.send(new GetItemCommand({ TableName: TABLE, Key: { pk: { S: DATA_KEY } } }));
+    const s = d.Item ? JSON.parse(d.Item.state.S) : { entries: [], prompts: [], trash: [], deleted: {}, rev: 0, backupRev: 0 };
+    const list = a => Array.isArray(a) ? a.filter(x => x && typeof x === "object" && x.id) : [];
+    s.entries = list(s.entries); s.prompts = list(s.prompts);
+    return { item: d.Item, state: s };
+  };
+  return {
+    read: async () => (await get()).state,
+    async update(change){
+      for(let attempt = 0; attempt < 4; attempt++){
+        const { item, state } = await get();
+        const out = change(state); // throws to refuse; nothing is saved then
+        state.rev = (state.rev || 0) + 1;
+        if(item) await snapshot(item, BACKUP_PREFIX);
+        try{
+          await db.send(new PutItemCommand({ TableName: TABLE,
+            Item: { pk: { S: DATA_KEY }, state: { S: JSON.stringify(state) }, rev: { N: String(state.rev) } },
+            ConditionExpression: "attribute_not_exists(pk) OR attribute_not_exists(#r) OR #r < :r",
+            ExpressionAttributeNames: { "#r": "rev" },
+            ExpressionAttributeValues: { ":r": { N: String(state.rev) } } }));
+          return out;
+        }catch(e){
+          if(e.name !== "ConditionalCheckFailedException") throw e;
+        }
+      }
+      throw new Error("mcp write: lost the race 4 times");
+    }
+  };
+}
+async function mcpRoute(event, method, path){
+  const origin = mcpOrigin(event), resource = origin + "/mcp";
+  const meta = origin + "/.well-known/oauth-protected-resource/mcp";
+  if(path !== "/mcp"){ // RFC 9728 protected-resource metadata (public)
+    if(method !== "GET") return resp(405, { error: "Method not allowed" }, { allow: "GET" });
+    return resp(200, { resource, authorization_servers: [mcpIssuer(origin)],
+      bearer_methods_supported: ["header"], scopes_supported: ["profile", "email"],
+      resource_name: "Library of College" }, { "cache-control": "public, max-age=300" });
+  }
+  const auth = await verifyMcpToken((event.headers.authorization || "").replace(/^Bearer /i, ""), origin);
+  if(!auth) return resp(401, { error: "Sign in to connect your agent" },
+    { "www-authenticate": `Bearer resource_metadata="${meta}"` });
+  if(method !== "POST") return resp(405, { error: "Method not allowed" }, { allow: "POST" });
+  if(overBudget(mcpCalls, auth.sub, 300)) return resp(429, { error: "Too many requests. Try again in a few minutes." });
+  if((event.body || "").length > 150000) return resp(413, { error: "Too large" });
+  let msg;
+  try{ msg = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, "base64").toString() : event.body); }
+  catch{ return resp(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+  const isOwner = OWNERS.has(auth.sub);
+  const store = mcpStore(isOwner ? "data" : "data#" + auth.sub, isOwner ? "backup#" : "backup#" + auth.sub + "#");
+  const t0 = Date.now();
+  try{
+    const { handleMcp } = await import("./mcp.mjs"); // lazy, like the AI SDK: can't take sync down
+    const out = await handleMcp(msg, store);
+    if(msg?.method === "tools/call") // one line per call, never story text
+      console.log(JSON.stringify({ mcp: String(msg.params?.name).slice(0, 40), client: auth.client_id,
+        ms: Date.now() - t0, error: !!out?.result?.isError }));
+    return out ? resp(200, out) : { statusCode: 202 };
+  }catch(e){
+    console.error(JSON.stringify({ mcpError: String(msg?.method).slice(0, 40), name: e?.name,
+      msg: e?.name === "SyntaxError" ? "" : String(e?.message || "").slice(0, 300) }));
+    return resp(200, { jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32603, message: "Internal error" } });
+  }
 }
 
 // ── AI: Claude, signed in by Workload Identity Federation ──────────────────
@@ -356,6 +476,11 @@ export const handler = async (event) => {
     return resp(500, { error: "That didn't go through. Try again in a moment." });
   }
 
+  // Agents (MCP clients) sign in with an OAuth access token, not a session:
+  // these paths have their own gate and nothing else accepts their tokens.
+  if(path === "/mcp" || path.startsWith("/.well-known/oauth-protected-resource"))
+    return mcpRoute(event, method, path);
+
   const auth = await verifyClerk((event.headers.authorization || "").replace(/^Bearer /, ""));
   if(!auth) return resp(401, { error: "Not signed in" });
   // Per-account library keys. Owner accounts keep the original item names so
@@ -452,18 +577,7 @@ export const handler = async (event) => {
     const deliberate = tomb ? curEntries.filter(e => e && tomb[e.id]).length : 0;
     if(curEntries.length >= 10 && body.entries.length + deliberate < curEntries.length / 2)
       return resp(409, { error: "stale", rev: curRev });
-    // Once per day, snapshot the pre-change state so app-level corruption is a
-    // one-item restore. DynamoDB TTL (attribute "ttl", enabled on the table)
-    // reaps snapshots after ~15 days. Best-effort — never blocks the save.
-    if(cur.Item){
-      const day = new Date().toISOString().slice(0, 10);
-      try{
-        await db.send(new PutItemCommand({ TableName: TABLE,
-          Item: { pk: { S: BACKUP_PREFIX + day }, state: cur.Item.state,
-            ttl: { N: String(Math.floor(Date.now() / 1000) + 15 * 86400) } },
-          ConditionExpression: "attribute_not_exists(pk)" }));
-      }catch{ /* today's snapshot already exists */ }
-    }
+    if(cur.Item) await snapshot(cur.Item, BACKUP_PREFIX);
     // Atomic guard: the write lands only if this rev is still ahead of the
     // stored one, so two devices racing the check above can't both win.
     try{

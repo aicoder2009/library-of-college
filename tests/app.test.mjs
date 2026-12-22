@@ -492,5 +492,96 @@ section("20. the composer draft survives sign-in, and a clip joins it");
   ok(A.run("[...picked].sort().join()") === "1,2", "draft + clip categories");
 }
 
+section("21. an agent (MCP) writes while the app is open: both sides keep everything");
+{
+  const srv = makeServer();
+  const A = makeDevice("A", srv); await A.signIn();
+  const thin = add(A, "robot club", [1]);
+  const gone = add(A, "to be deleted", [0]);
+  await A.settle();
+  A.run(`trashEntries([${JSON.stringify(gone)}]); persist();`); await A.settle();
+  const before = srv.state;
+  ok(before.trash.length === 1 && before.deleted[gone], "setup: one trashed entry with a tombstone");
+
+  // reads
+  const list = await srv.tool("list_stories", { query: "ROBOT" });
+  ok(list.count === 1 && list.stories[0].id === thin && list.stories[0].categories[0] === "Leadership",
+    "list_stories: literal search, category names");
+  ok((await srv.tool("get_stories", { ids: [thin, "nope"] })).not_found.join() === "nope", "get_stories reports unknown ids");
+  const iv = await srv.tool("start_interview");
+  ok(iv.thin_stories.some(e => e.id === thin) && /ONE question/.test(iv.guide), "start_interview: thin stories and the guide");
+  ok(srv.state.rev === before.rev, "reads never write");
+
+  // the app edits offline while the agent writes
+  A.online = false;
+  const local = add(A, "typed on the laptop", [4]);
+  const added = await srv.tool("add_story", { title: "Regional loss", body: "We lost at regionals and I rebuilt the arm.", categories: [5, 1] });
+  await srv.tool("update_story", { id: thin, append: "I ran the Tuesday build sessions for two years." });
+  const afterAgent = srv.state;
+  ok(afterAgent.rev === before.rev + 2, "each agent write claims the next rev");
+  ok(afterAgent.trash.length === 1 && afterAgent.deleted[gone] === before.deleted[gone], "agent writes keep trash and tombstones");
+  ok(afterAgent.entries.find(e => e.id === thin).body === "robot club\n\nI ran the Tuesday build sessions for two years.",
+    "update_story appends, never replaces");
+  A.online = true;
+  A.run("push()"); await A.settle();
+  const ids = srv.state.entries.map(e => e.id);
+  ok(ids.includes(local) && ids.includes(added.saved.id) && ids.includes(thin) && !ids.includes(gone),
+    "after the app's 409 and merge: its edit, the agent's story and the append all survive; the deleted one stays deleted");
+  ok(A.run(`byId(${JSON.stringify(thin)}).body`).includes("Tuesday build sessions"), "the open tab shows the agent's append");
+  ok(srv.conflicts >= 1, "the app's stale push was refused first");
+
+  // essays: create, pick (tags the story like the app does), update
+  const es = await srv.tool("save_essay", { prompt: "Why do you want to study here?", school: "Rice · Why Rice", due: "2027-01-01", word_limit: 250 });
+  const picked = await srv.tool("save_essay", { id: es.saved.id, picks: [thin], status: "drafting" });
+  ok(picked.saved.picks[0].id === thin && picked.saved.status === "drafting", "save_essay sets picks and status");
+  ok(srv.state.entries.find(e => e.id === thin).tags.join() === "Rice", "picking tags the story as used in that school");
+  A.run("lastPull = 0"); await A.visible();
+  ok(A.run(`promptById(${JSON.stringify(es.saved.id)}).picks.join()`) === thin, "the app pulls the agent's essay");
+  A.run("page = 'essays'; render()");
+  ok(/Why Rice/.test(A.html("view")), "Essays page renders an agent-made prompt");
+
+  // refused calls save nothing
+  const rev = srv.state.rev;
+  ok((await srv.tool("add_story", { title: "x", body: "y", categories: [9] })).error, "bad category refused");
+  ok((await srv.tool("update_story", { id: "nope", append: "x" })).error, "unknown story refused");
+  ok((await srv.tool("save_essay", { id: es.saved.id, picks: ["nope"] })).error, "unknown pick refused");
+  ok((await srv.tool("update_story", { id: thin, body: "replaced" })).error, "update_story has no way to replace the body");
+  ok((await srv.tool("delete_story", { id: thin })).error, "there is no delete tool");
+  ok(srv.state.rev === rev, "refused calls leave the library untouched");
+
+  // protocol basics
+  const init = await srv.mcp("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+  ok(init.protocolVersion === "2025-06-18" && init.capabilities.tools && /never invent/.test(init.instructions), "initialize");
+  const tools = (await srv.mcp("tools/list")).tools;
+  ok(tools.length === 7 && tools.every(t => t.inputSchema.type === "object" && t.description), "tools/list: seven described tools");
+  ok((await srv.mcp("nope")).error.code === -32601, "unknown method");
+}
+
+section("21b. the Agents dialog offers this origin's MCP URL");
+{
+  const A = makeDevice("A", makeServer()); await A.signIn();
+  A.els.get("agentBtn").onclick();
+  ok(A.run("agentOpen() && overlayOpen()"), "opens as an overlay");
+  ok(A.els.get("agentUrl").textContent === "http://localhost:8765/mcp", "shows <origin>/mcp");
+  ok(A.els.get("agentClaude").href === "https://claude.ai/customize/connectors?modal=add-custom-connector"
+    + "&connectorName=Library%20of%20College&connectorUrl=http%3A%2F%2Flocalhost%3A8765%2Fmcp", "Add to Claude link is prefilled");
+  A.els.get("agentCopyCmd").onclick({ currentTarget: A.els.get("agentCopyCmd") });
+  await sleep(5);
+  ok(A.clipboard === "claude mcp add --transport http liboc http://localhost:8765/mcp", "copies the Claude Code command");
+  A.run("closeAgent()");
+  ok(!A.run("overlayOpen()"), "closes");
+}
+
+section("22. an agent's first write creates a library the app can open");
+{
+  const srv = makeServer();
+  await srv.tool("add_story", { title: "First", body: "Saved before the app was ever opened.", categories: [0], used_in: ["Common App"] });
+  ok(srv.state.rev === 1 && srv.state.deleted && Array.isArray(srv.state.trash), "blank library created with tombstone fields");
+  const A = makeDevice("A", srv); await A.signIn();
+  ok(A.run("state.entries.length") === 1 && A.run("state.entries[0].tags.join()") === "Common App", "app boots into it");
+  add(A, "second"); await A.settle();
+  ok(srv.state.entries.length === 2 && srv.state.rev === 2, "and can write on top");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
