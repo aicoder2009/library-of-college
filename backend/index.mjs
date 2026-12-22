@@ -112,7 +112,8 @@ const aiBudgetExceeded = sub => overBudget(aiCalls, sub, 30);
 // signs in against its own Clerk instance: the issuer proxied under that
 // origin (prod), else the first issuer that isn't under any of them (dev).
 function mcpOrigin(event){
-  const host = String(event.headers["x-forwarded-host"] || "").split(",")[0].trim();
+  // vercel.json's rewrites name the site (?site=): the Host header doesn't survive them
+  const host = String(event.queryStringParameters?.site || event.headers["x-forwarded-host"] || "").split(",")[0].trim();
   return AZP.has("https://" + host) ? "https://" + host : [...AZP][0];
 }
 function mcpIssuer(origin){
