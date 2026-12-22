@@ -602,6 +602,25 @@ section("21c. a tab that never saw an agent's append edits the same story: the a
     "an append the student removed is not put back by a later merge");
 }
 
+section("21e. appends that repeat existing words, bad dates, odd tool names");
+{
+  const srv = makeServer();
+  const A = makeDevice("A", srv); await A.signIn();
+  const x = add(A, "I rehearsed the line: Keep going.");
+  await A.settle();
+  await srv.tool("update_story", { id: x, append: "Keep going." });
+  A.run(`(() => { const e = byId(${JSON.stringify(x)}); e.pinned = true; e.updatedAt = Date.now() + 5; persist(); })()`);
+  await A.settle();
+  ok(srv.state.entries.find(e => e.id === x).body === "I rehearsed the line: Keep going.\n\nKeep going.",
+    "an append whose words already occur in the story is still kept");
+  const bad = await srv.mcp("tools/call", { name: "save_essay", arguments: { prompt: "Why us?", due: "2027-02-30" } });
+  ok(bad.isError, "a date that doesn't exist is refused");
+  for(const name of ["constructor", "__proto__", "toString"]){
+    const r = await srv.mcp("tools/call", { name, arguments: {} });
+    ok(r.isError, name + " is not a tool");
+  }
+}
+
 section("21d. agent writes never look older than the copy they change (fast laptop clock)");
 {
   const srv = makeServer();

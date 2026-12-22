@@ -211,7 +211,7 @@ const impl = {
       e.body = body; changed = true;
       // Also kept apart (last five): an app tab that edits this story before
       // it has seen the append puts the text back when it merges (keepAdds).
-      e.adds = [...(Array.isArray(e.adds) ? e.adds : []), { at: after(e, now), text: add }].slice(-5);
+      e.adds = [...(Array.isArray(e.adds) ? e.adds : []), { at: after(e, now), text: add }].slice(-20);
     }
     const title = str(a.title, MAX_TITLE);
     if(title && title !== e.title){ e.title = title; changed = true; }
@@ -239,7 +239,7 @@ const impl = {
     if(a.school != null) p.sch = str(a.school, 120);
     if(a.due != null){
       const d = str(a.due, 10);
-      if(d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d)))) bad("due must be YYYY-MM-DD");
+      if(d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || new Date(d + "T00:00:00Z").toISOString().slice(0, 10) !== d)) bad("due must be YYYY-MM-DD");
       p.due = d;
     }
     if(a.word_limit != null){
@@ -290,14 +290,14 @@ const text = (v, isError = false) => ({ content: [{ type: "text", text: typeof v
   ...(isError ? { isError: true } : {}) });
 
 async function callTool(name, args, store){
-  const fn = impl[name];
+  const fn = Object.hasOwn(impl, name) && impl[name];
   if(!fn) return text("Unknown tool: " + name, true);
   const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
   try{
     if(!WRITES.has(name)) return text(fn(a, await store.read(), Date.now()));
     return text(await store.update(state => {
       const out = fn(a, state, Date.now());
-      if(JSON.stringify(state).length > MAX_STATE) bad("The library is full. Nothing was saved.");
+      if(JSON.stringify(state).length > MAX_STATE - 20) bad("The library is full. Nothing was saved.");
       return out;
     }));
   }catch(e){

@@ -646,7 +646,7 @@
   <div id="matchList"></div>
 </div></div>
 
-<div class="scrim" id="agent"><div class="dumpbox agentbox" role="dialog" aria-labelledby="agentH">
+<div class="scrim" id="agent"><div class="dumpbox agentbox" role="dialog" aria-modal="true" aria-labelledby="agentH">
   <h2 class="agenth" id="agentH">Bring your own agent</h2>
   <p class="agentp">Connect Claude, or any agent that speaks MCP, to this library. It can read your
     stories, pick them for an essay, file new ones, and interview you to fill out thin notes.
@@ -1207,7 +1207,7 @@ function keepAdds(mine, theirs){
   const fresh = (theirs.adds || []).filter(a => a && a.at > seen && typeof a.text === "string");
   if(!fresh.length) return mine;
   return { ...mine, adds: theirs.adds, body: fresh.reduce((b, a) =>
-    b.includes(a.text) ? b : (b ? b.trimEnd() + "\n\n" : "") + a.text, mine.body || "") };
+    (b ? b.trimEnd() + "\n\n" : "") + a.text, mine.body || "") };
 }
 // Keep the synced copy small (the server caps it at 350KB): trash by age,
 // count and size; tombstones by age.
@@ -2555,16 +2555,18 @@ $("export").onclick = () => {
 // sign in to as this account. Claude takes a link that opens its add-connector
 // dialog with the name and URL filled in; everything else takes the URL.
 const agentOpen = () => $("agent").classList.contains("on");
+let agentFrom = null;
 function openAgent(){
   const url = location.origin + "/mcp";
   $("agentUrl").textContent = url;
   $("agentCmd").textContent = "claude mcp add --transport http liboc " + url;
   $("agentClaude").href = "https://claude.ai/customize/connectors?modal=add-custom-connector"
     + "&connectorName=" + encodeURIComponent("Library of College") + "&connectorUrl=" + encodeURIComponent(url);
+  agentFrom = document.activeElement;
   $("agent").classList.add("on"); $("agentClaude").focus();
 }
 // Closing it is often the moment after an agent was connected: fetch its edits.
-function closeAgent(){ $("agent").classList.remove("on"); if(!dirty && !isLocked()) pull(); }
+function closeAgent(){ $("agent").classList.remove("on"); agentFrom?.focus?.(); if(!dirty && !isLocked()) pull(); }
 $("agentBtn").onclick = openAgent;
 $("agent").onclick = e => { if(e.target === $("agent")) closeAgent(); };
 $("agentCopyUrl").onclick = e => copyFlip($("agentUrl").textContent, e.currentTarget);
