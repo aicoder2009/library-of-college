@@ -125,6 +125,13 @@
   .tools .ghost{padding:4px 5px;font-size:13px;white-space:nowrap}
   #signout{color:var(--faint)}
   #signout:hover{color:var(--ink)}
+  /* who's signed in; opens the account panel (Clerk draws it, clerkLook() dresses it) */
+  .acct{display:flex;align-items:center;gap:7px;width:100%;padding:4px 5px;font-size:13px;
+    text-align:left;margin-top:-4px}
+  .acct[hidden]{display:none}
+  .acctav{flex:none;width:18px;height:18px;border-radius:50%;background:var(--washon);
+    font-size:10.5px;font-weight:700;line-height:18px;text-align:center;text-transform:uppercase}
+  .acctwho{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .expmenu{display:flex;flex-direction:column;gap:1px;margin-top:-6px}
   .expmenu[hidden]{display:none}
   .expmenu .ghost{text-align:left;padding:4px 9px;font-size:13px}
@@ -511,6 +518,7 @@
     .navn{padding-left:6px}
     .side-foot{margin-top:10px;padding-top:10px;flex-direction:row;flex-wrap:wrap;align-items:center}
     .search{flex:1;min-width:150px;width:auto}
+    .acct{flex:1 1 60px;width:auto;min-width:60px;max-width:260px;margin-top:0}
     .backup{width:100%}
     #kbhint,.kbonly{display:none}
     .page{padding:24px 18px 110px}
@@ -572,6 +580,8 @@
         <button class="ghost" data-exp="md" title="A readable document, grouped by category — good for a counselor">Readable document (.md)</button>
         <button class="ghost" data-exp="print" title="Print it, or choose Save as PDF in the print dialog">Print or save as PDF</button>
       </div>
+      <button class="ghost acct" id="acctBtn" title="Your account: name, sign-in methods, devices" hidden><span
+        class="acctav" id="acctAv" aria-hidden="true"></span><span class="acctwho" id="acctWho"></span></button>
       <div class="backup" id="backup"></div>
       <div class="hint" id="kbhint"
         title="Shortcuts — d: quick dump · n: new entry · ⌘K: jump anywhere · /: search · ↑↓ or j/k: walk entries · on an open entry — e: edit, c: copy, u: used-in, s: star · Esc: back out"><span
@@ -1272,8 +1282,9 @@ const isLocked = () => $("lock").style.display !== "none";
 function lockShow(msg){ if(msg) $("lockErr").textContent = msg; $("lock").style.display = "flex"; }
 function lockHide(){
   $("lock").style.display = "none"; $("lockErr").textContent = "";
-  // Clerk's sign-in UI can keep focus; release it so shortcuts work immediately.
-  document.activeElement?.blur?.();
+  // Clerk's sign-in UI can keep focus; release it so shortcuts work immediately
+  // (unless its account panel is what's open: that focus is the user's place).
+  if(!clerkModalOpen()) document.activeElement?.blur?.();
 }
 let pendingKey = null; // one shortcut pressed while the lock screen was still up
 
@@ -1303,7 +1314,7 @@ async function clerkInit(){
       $("lockErr").textContent =
         "Still connecting to sign-in… a content blocker may be blocking clerk.accounts.dev";
   }, 10000);
-  try{ await window.Clerk.load(); }
+  try{ await window.Clerk.load({ appearance: clerkLook() }); }
   catch(e){
     clearTimeout(watchdog);
     $("lockText").textContent = "Couldn’t load sign-in — refresh to retry.";
@@ -1312,6 +1323,11 @@ async function clerkInit(){
   }
   clearTimeout(watchdog);
   if(window.Clerk.user){
+    window.Clerk.addListener(paintAccount); // now, and whenever the account changes
+    // Back from linking Google in the account panel: Clerk leaves its marker in the
+    // URL. Reopen the panel so the result, or why it failed, is on screen; Clerk
+    // clears the marker once the panel is up.
+    if(/[?&]__clerk_modal_state=/.test(location.search)) $("acctBtn").onclick();
     $("lockText").textContent = "Opening the library…";
     KEY = "liboc-v1:" + window.Clerk.user.id;
     KEY_UI = "liboc-ui:" + window.Clerk.user.id;
@@ -1505,6 +1521,41 @@ $("signout").onclick = async () => {
   if(window.Clerk) await window.Clerk.signOut();
   location.reload();
 };
+
+// ---- account: who's signed in, and Clerk's own account panel ----
+// Clerk draws the panel (name, email, Google, password, passkeys, devices) as a
+// modal of its own, outside everything render() rewrites; clerkLook() dresses it
+// in this page's palette. Its "Delete account" is hidden: that would remove the
+// sign-in and leave the library behind on the server, where nothing deletes it.
+function clerkLook(){
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  return {
+    variables: {
+      colorPrimary: v("--ink"), colorTextOnPrimaryBackground: v("--bg"), colorPrimaryForeground: v("--bg"),
+      colorBackground: v("--panel"), colorText: v("--ink"), colorTextSecondary: v("--muted"),
+      colorInputBackground: v("--bg"), colorInputText: v("--ink"), colorDanger: v("--warn"),
+      colorNeutral: v("--ink"), // dividers, badges, hovers: Clerk's default is black, lost on the dark page
+      borderRadius: "10px", fontSize: "15px",
+      fontFamily: 'ui-sans-serif,-apple-system,"Segoe UI",system-ui,sans-serif'
+    },
+    elements: {
+      cardBox: { boxShadow: v("--lift"), border: "1px solid " + v("--line") },
+      headerTitle: { fontFamily: v("--serif"), fontWeight: "600", letterSpacing: "-.01em" },
+      profileSection__danger: { display: "none" }
+    }
+  };
+}
+const clerkModalOpen = () => !!document.querySelector(".cl-modalBackdrop");
+function paintAccount(){
+  const u = window.Clerk?.user;
+  const who = u?.primaryEmailAddress?.emailAddress || u?.fullName || "Account";
+  $("acctBtn").hidden = !u;
+  $("acctBtn").setAttribute("aria-label", "Account: " + who);
+  $("acctWho").textContent = who;
+  $("acctAv").textContent = who[0];
+}
+// the look is read again on each open, so the panel follows a light/dark change
+$("acctBtn").onclick = () => window.Clerk?.openUserProfile({ appearance: clerkLook() });
 
 // ---- composer (slide-over panel) ----
 $("pick").innerHTML = GROUPS.map(g => `<div class="chipgroup">
@@ -1862,6 +1913,7 @@ $("palette").onclick = e => {
 
 // ---- keyboard ----
 document.addEventListener("keydown", e => {
+  if(clerkModalOpen()) return; // Clerk's account panel has the keyboard, Escape included
   if(isLocked()){
     if(!e.target.closest?.("input,textarea") && ["d","n","m","/"].includes(e.key.toLowerCase()))
       pendingKey = e.key.toLowerCase();

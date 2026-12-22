@@ -109,6 +109,7 @@ export function makeDevice(name, server, { storage } = {}){
     localStorage: store(ls), sessionStorage: store(ss),
     navigator: { clipboard: { writeText: async t => { dev.clipboard = t; } } },
     matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({ getPropertyValue: n => "val(" + n + ")" }),
     getSelection: () => ({ isCollapsed: true, toString: () => "" }), scrollTo(){},
     addEventListener(t, fn){ (handlers["win:" + t] ||= []).push(fn); },
     print(){ dev.printed = sandbox.document.getElementById("printout").innerHTML; },
@@ -119,8 +120,12 @@ export function makeDevice(name, server, { storage } = {}){
     }
   };
   sandbox.window = sandbox;
-  sandbox.Clerk = { load: async () => {}, user: { id: "u1", primaryEmailAddress: { emailAddress: "t@x" } },
-    session: { getToken: async () => "tok" }, signOut: async () => {} };
+  sandbox.Clerk = { load: async opts => { dev.clerkLoad = opts; },
+    user: { id: "u1", primaryEmailAddress: { emailAddress: "t@x" } },
+    session: { getToken: async () => "tok" }, signOut: async () => {},
+    // like ClerkJS: a listener hears the current account at once, then every change
+    addListener(fn){ (dev.clerkListeners ||= []).push(fn); fn({ user: this.user }); return () => {}; },
+    openUserProfile(opts){ dev.profile = opts; } };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: "app.js" });
   dev.ctx = sandbox;

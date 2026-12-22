@@ -651,5 +651,36 @@ section("22. an agent's first write creates a library the app can open");
   ok(srv.state.entries.length === 2 && srv.state.rev === 2, "and can write on top");
 }
 
+section("23. the account line: who is signed in, and Clerk's panel");
+{
+  const A = makeDevice("A", makeServer()); await A.signIn();
+  const btn = A.els.get("acctBtn");
+  ok(btn.hidden === false && A.els.get("acctWho").textContent === "t@x" && A.els.get("acctAv").textContent === "t"
+    && btn.attrs["aria-label"] === "Account: t@x", "shows who is signed in");
+  const hidesDelete = o => o?.appearance?.elements?.profileSection__danger?.display === "none";
+  ok(hidesDelete(A.clerkLoad) && A.clerkLoad.appearance.variables.colorBackground === "val(--panel)",
+    "every Clerk surface gets the page's palette, without Delete account");
+  btn.onclick();
+  ok(hidesDelete(A.profile), "the line opens Clerk's account panel, dressed the same way");
+  A.ctx.Clerk.user.primaryEmailAddress = { emailAddress: "new@x" };
+  A.clerkListeners.forEach(fn => fn({ user: A.ctx.Clerk.user }));
+  ok(A.els.get("acctWho").textContent === "new@x", "a changed email shows without a reload");
+  const key = k => A.handlers.keydown.forEach(fn => fn({ key: k, target: { closest: () => null }, preventDefault(){} }));
+  A.ctx.document.querySelector = sel => sel === ".cl-modalBackdrop" ? {} : null; // Clerk's modal is up
+  key("d"); key("n"); key("Escape");
+  ok(!A.run("dumpOpen() || composerOpen()"), "shortcuts stay out from behind the panel");
+  A.ctx.document.querySelector = () => null;
+  key("d");
+  ok(A.run("dumpOpen()"), "and work again once it closes");
+
+  // linking Google from the panel leaves the page and comes back with Clerk's marker
+  const B = makeDevice("B", makeServer());
+  B.ctx.location.search = "?__clerk_modal_state=abc";
+  await B.signIn();
+  ok(hidesDelete(B.profile), "back from linking Google: the panel reopens on its own");
+  const C = makeDevice("C", makeServer()); await C.signIn();
+  ok(C.profile === undefined, "an ordinary load leaves it closed");
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
