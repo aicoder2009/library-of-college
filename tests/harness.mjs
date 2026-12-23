@@ -101,7 +101,7 @@ export function makeDevice(name, server, { storage } = {}){
     activeElement: null, visibilityState: "visible"
   };
   const sandbox = {
-    document, console, setTimeout, clearTimeout, URL, URLSearchParams, Blob, atob, structuredClone,
+    document, console, setTimeout, clearTimeout, URL, URLSearchParams, Blob, atob, btoa, structuredClone,
     crypto: globalThis.crypto, innerWidth: 1200,
     location: { hostname: "localhost", origin: "http://localhost:8765", hash: "", pathname: "/app", search: "",
       href: "http://localhost:8765/app", replace(){} },

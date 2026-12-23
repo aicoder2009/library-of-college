@@ -421,24 +421,61 @@
   .dumplast button{border:none;background:none;padding:0;font:inherit;font-size:12.5px;
     color:var(--ink);text-decoration:underline;cursor:pointer}
 
-  /* ---- bring-your-own-agent modal ---- */
-  #agent{align-items:flex-start;justify-content:center;padding:14vh 18px 18px}
-  .agentbox{max-width:560px;padding:22px 24px 18px}
-  .agenth{font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:-.01em;margin:0 0 6px}
+  /* ---- connect an agent: a picker, then that agent's steps ---- */
+  #agent{align-items:flex-start;justify-content:center;padding:8vh 18px 18px}
+  .agentbox{max-width:600px;max-height:100%;overflow-y:auto;padding:22px 24px 18px;
+    scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .agenthead{display:flex;align-items:baseline;gap:10px}
+  .agenth{flex:1;min-width:0;font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:-.01em;
+    margin:0 0 6px;outline:none}
   .agentp{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 4px}
-  .agentrow{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);
-    padding-top:11px;margin-top:11px;min-width:0}
+  .agentq{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+    margin:16px 0 8px}
+  .agentgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .agenttile{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;
+    padding:10px 12px;border-radius:10px;min-width:0}
+  .agenttile b{font-size:14.5px}
+  .agenttile span{font-size:12px;line-height:1.35;color:var(--muted)}
+  .agenttabs{display:flex;gap:4px;margin:6px 0 0}
+  /* a tab is the only way to an agent's second route, so it reads as text, not as a faint label */
+  .agenttabs .paltab{color:var(--muted);padding:5px 10px}
+  .agenttabs .paltab.on,.agenttabs .paltab:hover{color:var(--ink)}
+  .agentnote{color:var(--muted);font-size:13px;line-height:1.55;margin:10px 0 0}
+  .agentrow{display:flex;gap:10px;align-items:center;margin-top:14px;min-width:0}
   .agentgo{flex:none;background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:8px;
     padding:6px 14px;font-size:14px;font-weight:600;text-decoration:none}
   .agentgo:hover{opacity:.88}
-  .agentlab{flex:none;width:104px;font-size:12.5px;color:var(--muted)}
-  .agentcode{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;
-    color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
-  .agentrow .ghost{flex:none;font-size:13px;padding:4px 9px}
-  .agenttry{margin:12px 0 0}
+  .agentsteps{margin:14px 0 0;padding-left:21px;font-size:14px;line-height:1.55}
+  .agentsteps li{margin-bottom:9px;padding-left:2px}
+  .agentsteps li::marker{color:var(--faint);font-variant-numeric:tabular-nums}
+  .agentalt{font-size:14px;line-height:1.55;margin:2px 0 0}
+  .agentline + .agentalt{margin-top:6px}
+  .agenttry{margin-top:14px;font-weight:600}
+  .agentbox b{font-weight:600}
+  .agentbox code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+  .agentline{display:flex;gap:8px;align-items:flex-start;margin-top:6px;min-width:0}
+  .agentcode{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;margin:0;color:var(--ink);
+    background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+  pre.agentcode{white-space:pre;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .agentbox .agentsay{white-space:normal;font:inherit;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+  .agentbox .ghost{flex:none;font-size:13px;padding:4px 9px}
+  .agentcheck{margin:12px 0 0;font-size:13px;line-height:1.55}
+  .agentfix{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+  .agentfix summary{width:fit-content;cursor:pointer;color:var(--muted)}
+  .agentfix summary:hover{color:var(--ink)}
+  .agentfix ul{margin:8px 0 0;padding-left:18px;color:var(--muted);line-height:1.55}
+  .agentfix li{margin-bottom:6px}
+  .agentfix b{color:var(--ink)}
+  .agentdoc{display:inline-block;margin-top:10px;font-size:13px}
+  .agentbox a:not(.agentgo){color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+  .agentbox a:not(.agentgo):hover{color:var(--ink)}
+  .agentbox :where(a,summary):focus-visible{outline:2px solid var(--muted);outline-offset:2px;border-radius:4px}
+  .agentgo:focus-visible{border-radius:8px}
   @media (max-width:560px){
+    #agent{padding:12px}
+    .agentbox{padding:18px 16px 14px}
+    .agentgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
     .agentrow{flex-wrap:wrap}
-    .agentlab{width:100%}
   }
 
   /* ---- match-a-prompt modal ---- */
@@ -570,7 +607,7 @@
       <div class="tools">
         <button class="ghost" id="export" title="Back up, download, or print your library" aria-expanded="false">Export</button>
         <button class="ghost" id="importBtn" title="Add entries and prompts back in from a backup file">Import</button>
-        <button class="ghost" id="agentBtn" title="Connect Claude or another AI agent to your library">Agents</button>
+        <button class="ghost" id="agentBtn" title="Connect Claude, ChatGPT, Gemini or another AI agent to your library">Agents</button>
         <span class="spacer"></span>
         <button class="ghost" id="signout">Sign out</button>
         <input type="file" id="importFile" accept="application/json" hidden>
@@ -656,27 +693,7 @@
   <div id="matchList"></div>
 </div></div>
 
-<div class="scrim" id="agent"><div class="dumpbox agentbox" role="dialog" aria-modal="true" aria-labelledby="agentH">
-  <h2 class="agenth" id="agentH">Bring your own agent</h2>
-  <p class="agentp">Connect Claude, or any agent that speaks MCP, to this library. It can read your
-    stories, pick them for an essay, file new ones, and interview you to fill out thin notes.
-    It can’t delete anything or rewrite what you’ve written.</p>
-  <div class="agentrow">
-    <a class="agentgo" id="agentClaude" target="_blank" rel="noopener">Add to Claude</a>
-    <span class="hint">Opens Claude with the connector filled in. Confirm it there, then sign in here.</span>
-  </div>
-  <div class="agentrow">
-    <span class="agentlab">Any other agent</span>
-    <code class="agentcode" id="agentUrl"></code>
-    <button class="ghost" id="agentCopyUrl">Copy</button>
-  </div>
-  <div class="agentrow">
-    <span class="agentlab">Claude Code</span>
-    <code class="agentcode" id="agentCmd"></code>
-    <button class="ghost" id="agentCopyCmd">Copy</button>
-  </div>
-  <p class="hint agenttry">Then try “Interview me about my thin notes” or “Which of my stories fit this prompt?”</p>
-</div></div>
+<div class="scrim" id="agent"><div class="dumpbox agentbox" id="agentBody" role="dialog" aria-modal="true" aria-labelledby="agentH"></div></div>
 
 <div class="toast" id="toast"></div>
 <div id="printout"></div>
@@ -2602,27 +2619,200 @@ $("export").onclick = () => {
   m.hidden = !m.hidden;
   $("export").setAttribute("aria-expanded", !m.hidden);
 };
-// ---- bring your own agent: the library as an MCP server ----
-// <this origin>/mcp is a remote MCP server (backend/mcp.mjs) that any agent can
-// sign in to as this account. Claude takes a link that opens its add-connector
-// dialog with the name and URL filled in; everything else takes the URL.
+// ---- connect an agent: the library as an MCP server ----
+// <this origin>/mcp is a remote MCP server (backend/mcp.mjs) that an agent signs in to
+// as this account. AGENTS is the whole dialog, one row per agent, drawn by agentHTML().
+// A step is printed only where that agent's own docs give it, and a button says
+// "Add to X" only where a link really does the adding (Claude, Cursor, VS Code).
+// Everywhere else the button opens the app and the address is copied by hand.
+const AGENT_KEY = "liboc"; // the short name an agent lists this server under
+const mcpUrl = () => location.origin + "/mcp";
+const agentLink = {
+  claude: u => "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
+    + encodeURIComponent("Library of College") + "&connectorUrl=" + encodeURIComponent(u),
+  // Cursor: base64 of the server's own JSON (no name around it), then URL-encoded
+  cursor: u => "cursor://anysphere.cursor-deeplink/mcp/install?name=" + AGENT_KEY
+    + "&config=" + encodeURIComponent(btoa(JSON.stringify({ url: u }))),
+  // VS Code: the JSON, name included, URL-encoded
+  vscode: u => "vscode:mcp/install?" + encodeURIComponent(JSON.stringify({ name: AGENT_KEY, type: "http", url: u }))
+};
+const AGENT_ALLOW = "Sign in to Library of College if it asks, and click <b>Allow</b>.";
+const AGENT_FIRST = "Use Library of College to interview me about my thin notes.";
+const agentAddr = u => u;
+// ways: one per tab. go = [label, link builder]. A step is [text, what to copy under it, "pre"].
+// alt = [lead, what to copy, what to do next, kind]. note/check/doc sit on a way or on the agent
+// (the way's wins). The two fix lists are joined, the way's own lines first, so a line about a
+// button stays on the tab that has the button. head replaces "Connect <name>".
+const AGENTS = [
+  { id: "claude", name: "Claude", sub: "web and apps",
+    note: "Claude’s Free plan allows one custom connector. In a Team or Enterprise workspace, an owner adds it.",
+    check: `To check, open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Claude’s connectors</a>. Library of College should be listed as connected.`,
+    fix: ["<b>Claude answers without using it.</b> Switch Library of College on for that chat, then ask again.",
+      "<b>Sign-in fails or goes in circles.</b> Remove the connector in Claude and add it again."],
+    doc: ["Claude’s guide to custom connectors", "https://claude.com/docs/connectors/custom/add-unlisted"],
+    ways: [
+      { tab: "With a link", go: ["Add to Claude", agentLink.claude],
+        hint: "Opens Claude with the name and address filled in.",
+        steps: [["Click <b>Add to Claude</b>."],
+          ["In Claude, click <b>Continue</b>, leave the sign-in choices as they are, and click <b>Add</b>."],
+          ["Click <b>Connect</b>. " + AGENT_ALLOW]] },
+      { tab: "Do it yourself",
+        steps: [[`Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Claude’s connectors</a>, click <b>Add</b>, then <b>Add custom connector</b>.`],
+          ["Paste this address, click <b>Continue</b>, then <b>Add</b>.", agentAddr],
+          ["Click <b>Connect</b>. " + AGENT_ALLOW]] }] },
+  { id: "chatgpt", name: "ChatGPT", sub: "on the web",
+    note: "ChatGPT calls a server like this a plugin, and adds one on the web only. If the plus button has no <b>Add custom MCP server</b>, your plan or workspace doesn’t allow it.",
+    fix: ["<b>ChatGPT says it can’t register, or wants a client ID.</b> Leave those boxes empty if you can. If it won’t go on, ChatGPT can’t connect to this library yet."],
+    doc: ["ChatGPT’s guide to custom servers", "https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"],
+    ways: [
+      { go: ["Open ChatGPT", () => "https://chatgpt.com/plugins"], hint: "You finish there. Nothing is added until you create the plugin.",
+        steps: [["On ChatGPT’s plugins page, click the plus button, then <b>Add custom MCP server</b>."],
+          ["Give it a name, paste this address under <b>Server URL</b>, and choose <b>OAuth</b> for authentication.", agentAddr],
+          ["Tick <b>I understand and want to continue</b>, then click <b>Create as a plugin</b>."],
+          [`Install it from <a href="https://chatgpt.com/plugins?view=personal" target="_blank" rel="noopener">your own plugins</a> with the plus button. ` + AGENT_ALLOW],
+          ["In a new chat, type <b>@</b> and choose it. If ChatGPT offers <b>Chat</b> or <b>Work</b>, pick <b>Work</b>."]] }] },
+  { id: "gemini", name: "Gemini", sub: "or Antigravity",
+    ways: [
+      { tab: "Gemini app", go: ["Open Gemini", () => "https://gemini.google.com/apps"], hint: "You finish there.",
+        note: "The Gemini app may not connect to this library yet: Google’s guide says it signs in to a custom app only if the server lets it register itself or you paste in a Client ID and secret, and this library offers neither. If it doesn’t, try the Antigravity tab. Custom apps are also limited to personal Google Accounts: 18 or over, in the US, in English, with History on. You add one on the web, and after that it works on your phone too.",
+        steps: [["In Gemini on the web, open <b>Settings → Connected Apps</b>. If it isn’t there, try <b>Personal Intelligence → Connected Apps</b>."],
+          ["Under <b>Custom apps</b>, paste this address and click <b>Next</b>.", agentAddr],
+          ["Follow Google’s screens. " + AGENT_ALLOW],
+          ["In a chat, type <b>@</b> and choose it."]],
+        fix: ["<b>Gemini asks for a Client ID, or says it can’t register.</b> The Gemini app can’t connect to this library yet. Use Antigravity instead.",
+          "<b>There’s no Custom apps section.</b> Check Google’s conditions above: a personal Google Account, not a school or work one, with History on and Gemini in English."],
+        doc: ["Google’s guide to custom apps", "https://support.google.com/gemini/answer/17209137"] },
+      { tab: "Antigravity",
+        note: "Antigravity is Google’s agent app. It also has a command line, <code>agy</code>. If it shows no <b>MCP Servers</b> section, switch <b>Settings → General → Interface Layout</b> to <b>Software Engineering</b>.",
+        steps: [["In Antigravity, open <b>Plugins → Installed</b>, find <b>MCP Servers</b>, click <b>Add MCP Server</b>, then <b>+ Custom</b>."],
+          ["Paste this address in <b>Server URL</b> and click <b>Continue</b>. Set <b>Name</b> to liboc, leave <b>OAuth client</b> on <b>Automatic</b>, and click <b>Add</b>.", agentAddr],
+          ["Click <b>Authenticate</b>. " + AGENT_ALLOW + " Copy the code you’re shown, paste it into Antigravity, and click <b>Submit</b>."]],
+        alt: ["Or, in a terminal:", u => "agy mcp add " + AGENT_KEY + " " + u,
+          "Then run <code>agy</code>, type <code>/mcp</code>, choose liboc, and <b>Authenticate</b>. " + AGENT_ALLOW + " Paste the code you’re shown into the terminal."],
+        check: "To check, liboc should be listed under <b>MCP Servers</b>, with its tools.",
+        fix: ["<b>It can’t sign in.</b> Update Antigravity. This needs CLI 1.1.14 or IDE 2.6.0, or newer."],
+        doc: ["Antigravity’s guide to MCP servers", "https://antigravity.google/docs/mcp"] }] },
+  { id: "claude-code", name: "Claude Code", sub: "in Terminal",
+    check: "To check, run <code>claude mcp list</code>. The liboc line should end in ✔ Connected.",
+    fix: ["<b>The browser page won’t load after you click Allow.</b> Copy that page’s whole address and paste it into Claude Code.",
+      "<b>It still says “Needs authentication”.</b> Run <code>claude mcp logout liboc</code>, then <code>/mcp</code> again."],
+    doc: ["Claude Code’s guide to MCP", "https://code.claude.com/docs/en/mcp"],
+    ways: [
+      { steps: [["Paste this into Terminal and press Enter.", u => "claude mcp add --transport http --scope user " + AGENT_KEY + " " + u],
+          ["Start Claude Code, type <code>/mcp</code>, choose <b>liboc</b>, then <b>Authenticate</b>. " + AGENT_ALLOW]] }] },
+  { id: "codex", name: "Codex", sub: "CLI and app",
+    note: "Codex in Terminal, in your editor and in the ChatGPT desktop app share one list of servers. This needs Codex 0.148 or newer.",
+    check: "To check, run <code>codex mcp list</code>. The liboc line should say <b>enabled</b>, with <b>OAuth</b> under Auth.",
+    fix: ["<b>No browser opened.</b> Run <code>codex mcp login liboc</code>.",
+      "<b>Codex says it can’t register with the server.</b> Update Codex. Older versions can’t sign in to this library."],
+    doc: ["Codex’s guide to MCP", "https://learn.chatgpt.com/docs/extend/mcp?surface=cli"],
+    ways: [
+      { steps: [["Paste this into Terminal and press Enter. Your browser opens.", u => "codex mcp add " + AGENT_KEY + " --url " + u],
+          [AGENT_ALLOW],
+          ["Start a new Codex chat. If Codex was already open, quit and reopen it first."]] }] },
+  { id: "cursor", name: "Cursor", sub: "now Grok Build",
+    note: "Cursor is now called Grok Build. The link and the file are the same in both. Cursor’s docs don’t list the kind of sign-in this library uses, and it hasn’t been tried with Cursor itself, so sign-in may not finish.",
+    check: "To check, open <b>Customize → MCPs</b>. liboc should be on.",
+    fix: ["<b>Sign-in stops after you click Allow.</b> Try it from Cursor’s editor window instead of the Agents window.",
+      "<b>Cursor says it can’t register with the server.</b> Cursor’s docs don’t list the kind of sign-in this library uses. Update Cursor and try again. If it still can’t, Cursor can’t connect to this library yet."],
+    doc: ["Cursor’s guide to MCP", "https://docs.grok.com/build/agents-window/mcp"],
+    ways: [
+      { tab: "With a link", go: ["Add to Cursor", agentLink.cursor], hint: "Opens Cursor, which asks before it installs anything.",
+        fix: ["<b>Nothing happens when you click Add to Cursor.</b> Cursor isn’t installed on this computer. Install it, or use Do it yourself."],
+        steps: [["Click <b>Add to Cursor</b> and confirm the install in Cursor."],
+          ["Open <b>Customize → MCPs</b> and switch <b>liboc</b> on."],
+          ["If Cursor shows a sign-in prompt, follow it. " + AGENT_ALLOW]] },
+      { tab: "Do it yourself",
+        steps: [["Add this to <code>~/.cursor/mcp.json</code>. If the file already lists servers, add just the liboc part inside “mcpServers”.",
+            u => JSON.stringify({ mcpServers: { [AGENT_KEY]: { url: u } } }, null, 2), "pre"],
+          ["Save the file and restart Cursor."],
+          ["Open <b>Customize → MCPs</b> and switch <b>liboc</b> on. " + AGENT_ALLOW]] }] },
+  { id: "vscode", name: "VS Code", sub: "with Copilot",
+    check: `To check, press <span class="kbd">⇧⌘P</span> (Ctrl+Shift+P on Windows), run <b>MCP: List Servers</b>, and choose liboc. If it isn’t running, choose <b>Start Server</b>.`,
+    fix: ["<b>It never asked you to sign in.</b> Run <b>MCP: List Servers</b>, choose liboc, then <b>Authenticate</b>."],
+    doc: ["VS Code’s guide to MCP servers", "https://code.visualstudio.com/docs/agent-customization/mcp-servers"],
+    ways: [
+      { tab: "With a link", go: ["Add to VS Code", agentLink.vscode], hint: "Opens VS Code on the server’s page. Nothing is installed until you say so.",
+        fix: ["<b>Nothing happens when you click Add to VS Code.</b> VS Code isn’t installed on this computer. Install it, or use Do it yourself."],
+        steps: [["Click <b>Add to VS Code</b> and install it from the page VS Code opens."],
+          ["When VS Code asks to sign in, let it. " + AGENT_ALLOW],
+          ["Start a new chat with Copilot’s agent."]] },
+      { tab: "Do it yourself",
+        fix: ["<b>There’s no Copilot Global to choose.</b> VS Code’s guide, linked below, says to select <b>Copilot</b> in the <b>Session Target</b> dropdown before you start. If it still isn’t offered, the guide links to what Copilot needs."],
+        steps: [[`Press <span class="kbd">⇧⌘P</span> (Ctrl+Shift+P on Windows) and run <b>MCP: Add Server</b>.`],
+          ["Choose <b>HTTP</b>, paste this address, and name it liboc. Then choose <b>Global</b>, then <b>Copilot Global</b>.", agentAddr],
+          ["When VS Code asks to sign in, let it. " + AGENT_ALLOW]],
+        alt: ["Or, in a terminal:", u => "code --add-mcp '" + JSON.stringify({ name: AGENT_KEY, type: "http", url: u }) + "'"] }] },
+  { id: "other", name: "Other", sub: "any MCP agent", head: "Connect another agent",
+    fix: ["<b>Your agent says it can’t register, or wants a client ID you don’t have.</b> It can’t connect to this library yet. Gemini CLI, Cline, Devin, Mistral and Notion are like this today."],
+    ways: [
+      { steps: [["Find where your agent adds a remote MCP server. Some call it a custom connector or a custom app."],
+          ["Paste this address. If it asks how to sign in, choose <b>OAuth</b>, and leave any client ID or secret empty.", agentAddr],
+          ["Your browser opens. " + AGENT_ALLOW]],
+        alt: ["Or ask your agent to do it:",
+          u => "Add this remote MCP server to your own settings and call it " + AGENT_KEY + ": " + u + " It signs in with OAuth, in my browser.",
+          "", "say"] }] }
+];
 const agentOpen = () => $("agent").classList.contains("on");
-let agentFrom = null;
+let agentFrom = null, agentSel = null, agentWay = 0, agentCopies = [];
+function agentHTML(){
+  const u = mcpUrl();
+  agentCopies = [];
+  // kind: "pre" keeps a file's line breaks; "say" is a message for the agent, which wraps like prose
+  const copyRow = (text, kind) => {
+    const i = agentCopies.push(text) - 1, tag = kind === "pre" ? "pre" : "code";
+    return `<div class="agentline"><${tag} class="agentcode${kind === "say" ? " agentsay" : ""}">${esc(text)}</${tag}><button class="ghost" data-agentcopy="${i}">Copy</button></div>`;
+  };
+  // a phone has no Escape key, and a tall view leaves almost no scrim to tap: Close is a real control
+  const shut = `<button class="ghost" data-agentclose>Close</button>`;
+  const a = AGENTS.find(x => x.id === agentSel);
+  if(!a) return `<div class="agenthead"><h2 class="agenth" id="agentH" tabindex="-1">Connect an agent</h2>${shut}</div>
+    <p class="agentp">Use the AI you already have with this library. Once it’s connected it can read your
+      stories, pick them for an essay, file new ones, and interview you to fill out thin notes.
+      It can’t delete anything or rewrite what you’ve written.</p>
+    <div class="agentq" id="agentQ">Which agent do you use?</div>
+    <div class="agentgrid" role="group" aria-labelledby="agentQ">${AGENTS.map(x =>
+      `<button class="agenttile" data-agent="${x.id}"><b>${x.name}</b><span>${x.sub}</span></button>`).join("")}</div>`;
+  const w = a.ways[agentWay] || a.ways[0], get = k => w[k] ?? a[k], fixes = [...(w.fix || []), ...(a.fix || [])];
+  const go = w.go && w.go[1](u);
+  return `<div class="agenthead"><h2 class="agenth" id="agentH" tabindex="-1">${a.head || "Connect " + a.name}</h2>
+      <button class="ghost" data-agentback>Change</button>${shut}</div>
+    ${a.ways.length > 1 ? `<div class="agenttabs">${a.ways.map((x, i) =>
+      `<button class="paltab${x === w ? " on" : ""}" data-agentway="${i}" aria-pressed="${x === w}">${x.tab}</button>`).join("")}</div>` : ""}
+    ${get("note") ? `<p class="agentnote">${get("note")}</p>` : ""}
+    ${go ? `<div class="agentrow"><a class="agentgo" href="${esc(go)}"${/^https:/.test(go) ? ` target="_blank" rel="noopener"` : ""}>${w.go[0]}</a>
+      <span class="hint">${w.hint}</span></div>` : ""}
+    <ol class="agentsteps">${w.steps.map(([t, c, pre]) => `<li>${t}${c ? copyRow(c(u), pre) : ""}</li>`).join("")}</ol>
+    ${w.alt ? `<p class="agentalt">${w.alt[0]}</p>${copyRow(w.alt[1](u), w.alt[3])}${w.alt[2] ? `<p class="agentalt">${w.alt[2]}</p>` : ""}` : ""}
+    <p class="agentalt agenttry">Then send it this:</p>${copyRow(AGENT_FIRST, "say")}
+    <p class="hint agentcheck">It’s connected if it looks in your library before it answers. ${get("check") || ""}</p>
+    <details class="agentfix"><summary>Not connecting?</summary><ul>${fixes.map(x => `<li>${x}</li>`).join("")}</ul></details>
+    ${get("doc") ? `<a class="agentdoc" href="${get("doc")[1]}" target="_blank" rel="noopener">${get("doc")[0]}</a>` : ""}`;
+}
+// focus: a tile's id lands on that tile (coming back from its steps); otherwise on the heading
+function renderAgent(focus){
+  const box = $("agentBody");
+  box.innerHTML = agentHTML();
+  box.scrollTop = 0;
+  (box.querySelector(focus ? `[data-agent="${focus}"]` : "#agentH") || box.querySelector("[data-agent]"))?.focus();
+}
 function openAgent(){
-  const url = location.origin + "/mcp";
-  $("agentUrl").textContent = url;
-  $("agentCmd").textContent = "claude mcp add --transport http liboc " + url;
-  $("agentClaude").href = "https://claude.ai/customize/connectors?modal=add-custom-connector"
-    + "&connectorName=" + encodeURIComponent("Library of College") + "&connectorUrl=" + encodeURIComponent(url);
   agentFrom = document.activeElement;
-  $("agent").classList.add("on"); $("agentClaude").focus();
+  $("agent").classList.add("on");
+  renderAgent();
 }
 // Closing it is often the moment after an agent was connected: fetch its edits.
 function closeAgent(){ $("agent").classList.remove("on"); agentFrom?.focus?.(); if(!dirty && !isLocked()) pull(); }
 $("agentBtn").onclick = openAgent;
-$("agent").onclick = e => { if(e.target === $("agent")) closeAgent(); };
-$("agentCopyUrl").onclick = e => copyFlip($("agentUrl").textContent, e.currentTarget);
-$("agentCopyCmd").onclick = e => copyFlip($("agentCmd").textContent, e.currentTarget);
+$("agent").onclick = e => {
+  if(e.target === $("agent")) return closeAgent();
+  const t = e.target, tile = t.closest("[data-agent]"), way = t.closest("[data-agentway]"), cp = t.closest("[data-agentcopy]");
+  if(t.closest("[data-agentclose]")) return closeAgent();
+  if(tile){ agentSel = tile.dataset.agent; agentWay = 0; return renderAgent(); }
+  if(t.closest("[data-agentback]")){ const was = agentSel; agentSel = null; return renderAgent(was); }
+  if(way){ agentWay = +way.dataset.agentway; renderAgent(); return $("agentBody").querySelector(".paltab.on")?.focus(); }
+  if(cp) copyFlip(agentCopies[+cp.dataset.agentcopy], cp);
+};
 
 function download(text, name, type){
   const a = document.createElement("a");

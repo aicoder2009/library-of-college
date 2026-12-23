@@ -557,19 +557,126 @@ section("21. an agent (MCP) writes while the app is open: both sides keep everyt
   ok((await srv.mcp("nope")).error.code === -32601, "unknown method");
 }
 
-section("21b. the Agents dialog offers this origin's MCP URL");
+section("21b. the Agents dialog: pick an agent, get its link or command for this origin");
 {
-  const A = makeDevice("A", makeServer()); await A.signIn();
+  const srv = makeServer();
+  const A = makeDevice("A", srv); await A.signIn();
+  const U = "http://localhost:8765/mcp";
+  const click = map => { A.ctx.__t = { closest: sel => map[sel] || null };
+    A.run(`document.getElementById("agent").onclick({ target: __t })`); };
+  const pick = id => { A.run("agentSel = null"); click({ "[data-agent]": { dataset: { agent: id } } }); return A.html("agentBody"); };
+  const way = n => { click({ "[data-agentway]": { dataset: { agentway: String(n) } } }); return A.html("agentBody"); };
   A.els.get("agentBtn").onclick();
   ok(A.run("agentOpen()"), "opens");
-  ok(A.els.get("agentUrl").textContent === "http://localhost:8765/mcp", "shows <origin>/mcp");
-  ok(A.els.get("agentClaude").href === "https://claude.ai/customize/connectors?modal=add-custom-connector"
-    + "&connectorName=Library%20of%20College&connectorUrl=http%3A%2F%2Flocalhost%3A8765%2Fmcp", "Add to Claude link is prefilled");
-  A.els.get("agentCopyCmd").onclick({ currentTarget: A.els.get("agentCopyCmd") });
-  await sleep(5);
-  ok(A.clipboard === "claude mcp add --transport http liboc http://localhost:8765/mcp", "copies the Claude Code command");
-  A.run("closeAgent()"); await A.settle();
-  ok(!A.run("agentOpen()"), "closes");
+  let h = A.html("agentBody");
+  ok(h.includes("Which agent do you use?"), "starts on the picker");
+  const ids = ["claude", "chatgpt", "gemini", "claude-code", "codex", "cursor", "vscode", "other"];
+  ok(JSON.stringify(A.run("AGENTS.map(a => a.id)")) === JSON.stringify(ids), "eight agents, chat assistants first");
+  ok(ids.every(id => h.includes(`data-agent="${id}"`)), "a tile for each");
+  ok(A.run("mcpUrl()") === U, "the address is <origin>/mcp");
+
+  // every agent and every way draws: its steps, this origin's address, the first message, a way back
+  for(const id of ids){
+    const n = A.run(`AGENTS.find(a => a.id === "${id}").ways.length`);
+    for(let w = 0; w < n; w++){
+      h = pick(id); if(w) h = way(w);
+      const copies = A.run("agentCopies"), at = `${id}/${w}: `;
+      ok(h.includes("data-agentback") && h.includes("Not connecting?"), at + "has Change and Not connecting?");
+      ok(copies.at(-1) === "Use Library of College to interview me about my thin notes.", at + "ends on the first message");
+      const link = (h.match(/class="agentgo" href="([^"]+)"/) || [])[1] || "";
+      ok(copies.some(c => c.includes(U)) || /^(https:\/\/claude\.ai|cursor:|vscode:)/.test(link), at + "carries this origin's address");
+      ok(!/undefined|\[object|NaN/.test(h), at + "nothing unrendered");
+      ok((h.match(/data-agentway=/g) || []).length === (n > 1 ? n : 0), at + "tabs only when there are two ways");
+      ok((h.match(/data-agentcopy="\d+"/g) || []).length === copies.length, at + "a Copy button for each copyable block");
+    }
+  }
+
+  // "Not connecting?" is the tab's own lines, then the agent's: a tab with no button says nothing about one
+  const shared = { cursor: "Sign-in stops after you click Allow", vscode: "It never asked you to sign in" };
+  for(const id of ["cursor", "vscode"]){
+    h = pick(id);
+    ok(/Nothing happens when you click Add to/.test(h) && h.includes(shared[id]),
+      id + ": the link tab explains a dead button, and keeps the lines both tabs share");
+    h = way(1);
+    ok(!/Nothing happens when you click/.test(h) && h.includes(shared[id]),
+      id + ": Do it yourself has no button, so no line about one, and keeps the shared lines");
+  }
+  for(const id of ids){
+    const n = A.run(`AGENTS.find(a => a.id === "${id}").ways.length`);
+    for(let w = 0; w < n; w++){
+      h = pick(id); if(w) h = way(w);
+      ok(/<details class="agentfix">.*<li>/s.test(h), `${id}/${w}: Not connecting? is never empty`);
+      ok(h.includes("data-agentclose"), `${id}/${w}: has a Close button`);
+    }
+  }
+  // a tab is never named after the link it holds: two controls, two names
+  ok(!/data-agentway="\d+"[^>]*>Add to /.test(pick("claude") + pick("cursor") + pick("vscode")), "no tab shares the Add button's name");
+  ok(pick("other").includes("Connect another agent") && !A.html("agentBody").includes("Connect Other"), "Other's heading reads as a sentence");
+  // what is not known to work says so where it is read, not only under Not connecting?
+  const shown = x => x.split("<details")[0];
+  ok(/may not connect/.test(shown(pick("gemini"))), "Gemini app: the doubt is on the tab itself");
+  ok(/may not finish/.test(shown(pick("cursor"))) && /may not finish/.test(shown(way(1))), "Cursor: so is its sign-in caveat, on both tabs");
+
+  // Claude: the prefilled link, in a new tab
+  h = pick("claude");
+  ok(h.includes('href="https://claude.ai/customize/connectors?modal=add-custom-connector'
+    + '&amp;connectorName=Library%20of%20College&amp;connectorUrl=http%3A%2F%2Flocalhost%3A8765%2Fmcp" target="_blank" rel="noopener">Add to Claude</a>'),
+    "Add to Claude link is prefilled");
+  // Cursor: base64 of {url} with no name around it, then URL-encoded
+  const cur = A.run("agentLink.cursor(mcpUrl())");
+  ok(cur.startsWith("cursor://anysphere.cursor-deeplink/mcp/install?name=liboc&config="), "Cursor link shape");
+  const cfg = cur.split("&config=")[1];
+  ok(!/[+/=]/.test(cfg), "Cursor config is URL-encoded");
+  ok(JSON.stringify(JSON.parse(atob(decodeURIComponent(cfg)))) === JSON.stringify({ url: U }), "Cursor config decodes to {url}");
+  // a custom-scheme link opens in place: with a target it would leave an empty tab behind
+  ok(pick("cursor").includes(`<a class="agentgo" href="${cur.replace(/&/g, "&amp;")}">Add to Cursor</a>`), "Add to Cursor uses it, with no target");
+  // VS Code: the JSON with the name inside, URL-encoded
+  const vs = A.run("agentLink.vscode(mcpUrl())");
+  ok(vs.startsWith("vscode:mcp/install?%7B"), "VS Code link shape");
+  ok(JSON.stringify(JSON.parse(decodeURIComponent(vs.slice("vscode:mcp/install?".length))))
+    === JSON.stringify({ name: "liboc", type: "http", url: U }), "VS Code link decodes to {name,type,url}");
+  ok(pick("vscode").includes(`<a class="agentgo" href="${vs}">Add to VS Code</a>`), "Add to VS Code uses it, with no target");
+  // ChatGPT and Gemini have no link that adds anything, so the button only opens the app
+  ok(pick("chatgpt").includes('href="https://chatgpt.com/plugins" target="_blank" rel="noopener">Open ChatGPT</a>'), "ChatGPT: Open, not Add");
+  ok(pick("gemini").includes('href="https://gemini.google.com/apps" target="_blank" rel="noopener">Open Gemini</a>'), "Gemini: Open, not Add");
+  ok(!/class="agentgo"/.test(way(1)), "Antigravity has no button at all: nothing to open");
+
+  // Copy takes the text from the row that shows it
+  const copyOf = async text => {
+    const i = A.run("agentCopies").indexOf(text);
+    click({ "[data-agentcopy]": { dataset: { agentcopy: String(i) }, isConnected: true, style: {}, offsetWidth: 40, textContent: "Copy" } });
+    await sleep(5);
+    return i >= 0 && A.clipboard === text;
+  };
+  ok(await copyOf("agy mcp add liboc " + U), "copies the Antigravity command");
+  pick("claude-code");
+  ok(await copyOf("claude mcp add --transport http --scope user liboc " + U), "copies the Claude Code command");
+  pick("codex");
+  ok(await copyOf("codex mcp add liboc --url " + U), "copies the Codex command");
+  pick("cursor"); way(1);
+  ok(await copyOf(JSON.stringify({ mcpServers: { liboc: { url: U } } }, null, 2)), "copies Cursor's mcp.json");
+  pick("vscode"); way(1);
+  ok(await copyOf(`code --add-mcp '{"name":"liboc","type":"http","url":"${U}"}'`), "copies the VS Code command");
+  pick("other");
+  ok(await copyOf(U), "copies the bare address");
+
+  // Change goes back to the picker; the dialog reopens where it was left
+  click({ "[data-agentback]": {} });
+  ok(A.html("agentBody").includes("Which agent do you use?") && A.run("agentSel") === null, "Change returns to the picker");
+  ok(A.html("agentBody").includes("data-agentclose"), "the picker has a Close button too");
+  pick("codex");
+  // Close is a real control: a phone has no Escape, and a tall view leaves no scrim to tap
+  const made = await srv.tool("add_story", { title: "From the agent", body: "Filed while the dialog was open.", categories: [1] });
+  click({ "[data-agentclose]": {} }); await A.settle();
+  ok(!A.run("agentOpen()"), "Close closes it");
+  ok(A.run(`!!byId(${JSON.stringify(made.saved.id)})`), "and fetches what the agent filed meanwhile");
+  A.els.get("agentBtn").onclick();
+  ok(A.html("agentBody").includes("Connect Codex"), "reopens on the agent picked last");
+  A.handlers.keydown.forEach(fn => fn({ key: "Escape", target: { closest: () => null }, preventDefault(){} })); await A.settle();
+  ok(!A.run("agentOpen()"), "Escape closes it");
+  A.els.get("agentBtn").onclick();
+  A.run(`document.getElementById("agent").onclick({ target: document.getElementById("agent") })`); await A.settle();
+  ok(!A.run("agentOpen()"), "so does a click on the scrim");
 }
 
 section("21c. a tab that never saw an agent's append edits the same story: the append survives");
@@ -653,23 +760,32 @@ section("22. an agent's first write creates a library the app can open");
 
 section("23. the account line: who is signed in, and Clerk's panel");
 {
-  const A = makeDevice("A", makeServer()); await A.signIn();
+  const A = makeDevice("A", makeServer());
   const btn = A.els.get("acctBtn");
+  btn.hidden = true; // as app.html ships it: only paintAccount() shows the line
+  await A.signIn();
   ok(btn.hidden === false && A.els.get("acctWho").textContent === "t@x" && A.els.get("acctAv").textContent === "t"
     && btn.attrs["aria-label"] === "Account: t@x", "shows who is signed in");
   const hidesDelete = o => o?.appearance?.elements?.profileSection__danger?.display === "none";
   ok(hidesDelete(A.clerkLoad) && A.clerkLoad.appearance.variables.colorBackground === "val(--panel)",
     "every Clerk surface gets the page's palette, without Delete account");
+  A.ctx.getComputedStyle = () => ({ getPropertyValue: n => "dark(" + n + ")" }); // the scheme flipped after load
   btn.onclick();
   ok(hidesDelete(A.profile), "the line opens Clerk's account panel, dressed the same way");
+  ok(A.profile.appearance.variables.colorBackground === "dark(--panel)", "in the palette of the moment it opens");
   A.ctx.Clerk.user.primaryEmailAddress = { emailAddress: "new@x" };
   A.clerkListeners.forEach(fn => fn({ user: A.ctx.Clerk.user }));
   ok(A.els.get("acctWho").textContent === "new@x", "a changed email shows without a reload");
+  const id = add(A, "a story"); await A.settle();
+  A.run(`expanded = ${JSON.stringify(id)}`); // something Escape would collapse
   const key = k => A.handlers.keydown.forEach(fn => fn({ key: k, target: { closest: () => null }, preventDefault(){} }));
   A.ctx.document.querySelector = sel => sel === ".cl-modalBackdrop" ? {} : null; // Clerk's modal is up
   key("d"); key("n"); key("Escape");
   ok(!A.run("dumpOpen() || composerOpen()"), "shortcuts stay out from behind the panel");
+  ok(A.run("expanded") === id, "and so does Escape");
   A.ctx.document.querySelector = () => null;
+  key("Escape");
+  ok(A.run("expanded") === null, "Escape works again once it closes");
   key("d");
   ok(A.run("dumpOpen()"), "and work again once it closes");
 
